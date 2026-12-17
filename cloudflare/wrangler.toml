@@ -10,7 +10,7 @@ enabled = true
 binding = "DB"
 database_name = "webtoonmnb"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
-migrations_dir = "cloudflare"
+migrations_dir = "cloudflare/migrations"
 
 [[r2_buckets]]
 binding = "MEDIA"
