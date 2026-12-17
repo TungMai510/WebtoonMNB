@@ -234,6 +234,19 @@ a {
   line-height: 1.9;
 }
 
+.hero-description p {
+  margin: 0 0 10px;
+}
+
+.hero-description cite {
+  display: block;
+  margin-top: 15px;
+  color: #8d877d;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1.7;
+}
+
 .story-meta {
   display: flex;
   align-items: center;
@@ -678,6 +691,10 @@ a {
     margin: 17px 0;
     font-size: 11px;
     line-height: 1.75;
+  }
+
+  .hero-description cite {
+    font-size: 9px;
   }
 
   .story-meta {

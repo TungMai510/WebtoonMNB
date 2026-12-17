@@ -206,10 +206,34 @@ function App() {
               <br />
               <span>Mặt Nạ Bạc</span>
             </h1>
-            <p className="hero-description">
-              Mỗi chiếc mặt nạ cất giữ một bí mật. Cánh cửa Luân Giới đang chờ
-              bạn mở ra.
-            </p>
+            <blockquote className="hero-description">
+              <p>
+                Hắn giết người với tốc độ nhanh như cắt, mạnh mẽ và quyết đoán
+                như đại bàng, lẩn trốn và ẩn thân còn hơn cả sói.
+              </p>
+              <p>
+                Hắn lạnh lùng và tàn độc với lũ quan ăn trên ngồi trốc, khinh
+                miệt những kẻ dùng tiền bạc để chà đạp mạng sống, nhưng lại chưa
+                bao giờ lạm sát người vô tội.
+              </p>
+              <p>
+                Mỗi lần xuất hiện, hắn đều mang chiếc mặt nạ cười trắng toát che
+                kín gương mặt, chỉ để lộ mái tóc bạc nổi bật giữa màn đêm.
+              </p>
+              <p>
+                Người đầu tiên gọi hắn là &quot;Mặt Nạ Bạc&quot; chính là thám tử
+                lừng danh Nguyễn Minh Khang. Từ đó, cái tên ấy trở thành nỗi ám
+                ảnh của cả Đông Thành.
+              </p>
+              <p>
+                Ít ai ngờ rằng, dưới chiếc mặt nạ ấy... lại chỉ là một học sinh
+                bình thường.
+              </p>
+              <cite>
+                — Trích Nhật Báo Đại Nam, số 25, phát hành ngày 29 tháng 5 năm
+                Luân Lịch 880.
+              </cite>
+            </blockquote>
             <div className="story-meta">
               <span className="status-dot" />
               <span>Đang ra</span>
