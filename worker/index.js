@@ -128,6 +128,17 @@ async function requireAdmin(request, env) {
   return session;
 }
 
+function constantTimeEqual(left, right) {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    difference |= (a[index] || 0) ^ (b[index] || 0);
+  }
+  return difference === 0;
+}
+
 function safeFileName(name) {
   return (name || "image").split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 180) || "image";
 }
@@ -188,7 +199,7 @@ async function handleApi(request, env, url) {
     const count = now - windowStart > 900 ? 0 : (attempt?.attempts || 0);
     if (count >= 5) return error("Bạn thử đăng nhập quá nhiều lần. Hãy đợi 15 phút.", 429);
     const validEmail = email === (env.ADMIN_EMAIL || "").trim().toLowerCase();
-    const validPassword = password.length > 0 && password === (env.ADMIN_PASSWORD || "");
+    const validPassword = password.length > 0 && constantTimeEqual(password, env.ADMIN_PASSWORD || "");
     if (!validEmail || !validPassword) {
       await env.DB.prepare(
         "INSERT INTO login_attempts (ip_hash, window_started_at, attempts) VALUES (?, ?, 1) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at = excluded.window_started_at, attempts = CASE WHEN excluded.window_started_at - login_attempts.window_started_at > 900 THEN 1 ELSE login_attempts.attempts + 1 END"
@@ -200,6 +211,7 @@ async function handleApi(request, env, url) {
     const token = bytesToHex(tokenBytes);
     const tokenHash = await sha256(token);
     const expiresAt = now + Number(env.SESSION_TTL_SECONDS || SESSION_TTL);
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= ?").bind(now).run();
     await env.DB.prepare(
       "INSERT INTO admin_sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)"
     ).bind(tokenHash, email, nowIso(), expiresAt).run();
@@ -360,19 +372,30 @@ async function handleApi(request, env, url) {
       if (optimized.length && optimized.length !== originals.length) throw new HttpError(400, "Số ảnh WebP không khớp với ảnh gốc.");
       const row = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM pages WHERE chapter_id=?").bind(chapterId).first();
       const saved = [];
-      for (const [index, file] of originals.entries()) {
-        const assetId = id();
-        const ext = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "bin";
-        const originalKey = "originals/pages/" + chapterId + "/" + assetId + "." + ext;
-        const webpKey = "webp/pages/" + chapterId + "/" + assetId + ".webp";
-        const stored = await storeImage(env, file, originalKey, optimized[index] || null, webpKey);
-        const servedKey = stored.servedKey;
-        const pageId = id();
-        await env.DB.prepare("INSERT INTO pages (id,chapter_id,original_name,original_key,webp_key,sort_order,created_at) VALUES (?,?,?,?,?,?,?)")
-          .bind(pageId, chapterId, safeFileName(file.name), originalKey, servedKey, row.max_order + index + 1, nowIso()).run();
-        saved.push(pageId);
+      const uploadedKeys = [];
+      try {
+        for (const [index, file] of originals.entries()) {
+          const assetId = id();
+          const ext = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "bin";
+          const originalKey = "originals/pages/" + chapterId + "/" + assetId + "." + ext;
+          const webpKey = "webp/pages/" + chapterId + "/" + assetId + ".webp";
+          uploadedKeys.push(originalKey);
+          if (optimized[index]) uploadedKeys.push(webpKey);
+          const stored = await storeImage(env, file, originalKey, optimized[index] || null, webpKey);
+          const servedKey = stored.servedKey;
+          const pageId = id();
+          await env.DB.prepare("INSERT INTO pages (id,chapter_id,original_name,original_key,webp_key,sort_order,created_at) VALUES (?,?,?,?,?,?,?)")
+            .bind(pageId, chapterId, safeFileName(file.name), originalKey, servedKey, row.max_order + index + 1, nowIso()).run();
+          saved.push(pageId);
+        }
+        await env.DB.prepare("UPDATE chapters SET updated_at=? WHERE id=?").bind(nowIso(), chapterId).run();
+      } catch (cause) {
+        if (saved.length) {
+          await env.DB.batch(saved.map((pageId) => env.DB.prepare("DELETE FROM pages WHERE id=?").bind(pageId)));
+        }
+        await Promise.all(uploadedKeys.map((key) => deleteObject(env, key)));
+        throw cause;
       }
-      await env.DB.prepare("UPDATE chapters SET updated_at=? WHERE id=?").bind(nowIso(), chapterId).run();
       return json(await getPages(env, chapterId, origin), 201);
     }
 
