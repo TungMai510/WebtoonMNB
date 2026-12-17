@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiRequest } from './api';
+import Studio from './Studio';
+import type { Comic, ComicPage } from './types';
 
 const pageFiles = import.meta.glob('/Chương 1/MNB_c1_t*.png', {
   eager: true,
@@ -6,15 +9,53 @@ const pageFiles = import.meta.glob('/Chương 1/MNB_c1_t*.png', {
   query: '?url',
 }) as Record<string, string>;
 
-const pages = Object.entries(pageFiles)
-  .map(([path, url]) => ({
-    number: Number(path.match(/_t(\d+)\.png$/)?.[1]),
-    url,
-  }))
-  .filter((page) => Number.isInteger(page.number))
-  .sort((a, b) => a.number - b.number);
+const localPages: ComicPage[] = Object.entries(pageFiles)
+  .map(([path, url]) => {
+    const number = Number(path.match(/_t(\d+)\.png$/)?.[1]);
+    return {
+      id: `local-page-${number}`,
+      chapterId: 'local-chapter-1',
+      url,
+      storageKey: null,
+      originalName: `MNB_c1_t${number}.png`,
+      order: number - 1,
+    };
+  })
+  .filter((page) => page.order >= 0)
+  .sort((a, b) => a.order - b.order);
 
 const cover = new URL('../Bìa Chính thức.png', import.meta.url).href;
+const excerpt = [
+  'Hắn giết người với tốc độ nhanh như cắt, mạnh mẽ và quyết đoán như đại bàng, lẩn trốn và ẩn thân còn hơn cả sói.',
+  'Hắn lạnh lùng và tàn độc với lũ quan ăn trên ngồi trốc, khinh miệt những kẻ dùng tiền bạc để chà đạp mạng sống, nhưng lại chưa bao giờ lạm sát người vô tội.',
+  'Mỗi lần xuất hiện, hắn đều mang chiếc mặt nạ cười trắng toát che kín gương mặt, chỉ để lộ mái tóc bạc nổi bật giữa màn đêm.',
+  'Người đầu tiên gọi hắn là "Mặt Nạ Bạc" chính là thám tử lừng danh Nguyễn Minh Khang. Từ đó, cái tên ấy trở thành nỗi ám ảnh của cả Đông Thành.',
+  'Ít ai ngờ rằng, dưới chiếc mặt nạ ấy... lại chỉ là một học sinh bình thường.',
+  '— Trích Nhật Báo Đại Nam, số 25, phát hành ngày 29 tháng 5 năm Luân Lịch 880.',
+].join('\n\n');
+
+const fallbackComic: Comic = {
+  id: 'local-luan-gioi',
+  title: 'Luân Giới: Mặt Nạ Bạc',
+  description: excerpt,
+  status: 'published',
+  coverUrl: cover,
+  coverStorageKey: null,
+  createdAt: '',
+  updatedAt: '',
+  chapters: [
+    {
+      id: 'local-chapter-1',
+      comicId: 'local-luan-gioi',
+      title: 'Chương 1',
+      description: 'Khởi đầu của Luân Giới',
+      order: 0,
+      createdAt: '',
+      updatedAt: '',
+      pages: localPages,
+    },
+  ],
+};
 
 function ArrowIcon({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -31,34 +72,82 @@ function ArrowIcon({ direction }: { direction: 'left' | 'right' }) {
 
 function App() {
   const [isReading, setIsReading] = useState(false);
+  const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(0);
+  const [comics, setComics] = useState<Comic[]>([]);
+  const [apiAvailable, setApiAvailable] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [selectedComicId, setSelectedComicId] = useState('');
+  const [selectedChapterId, setSelectedChapterId] = useState('');
   const pageRefs = useRef<(HTMLImageElement | null)[]>([]);
 
-  const openReader = useCallback(() => {
-    setIsReading(true);
-    setCurrentPage(0);
-    window.scrollTo({ top: 0 });
+  const availableComics = apiAvailable ? comics : [fallbackComic];
+  const activeComic =
+    availableComics.find((comic) => comic.id === selectedComicId) ??
+    availableComics[0] ??
+    null;
+  const activeChapter =
+    activeComic?.chapters.find((chapter) => chapter.id === selectedChapterId) ??
+    activeComic?.chapters[0];
+  const readerPages = activeChapter?.pages ?? [];
+
+  useEffect(() => {
+    let active = true;
+    let backendConnected = false;
+    apiRequest<{ status: string }>('/api/health')
+      .then(() => {
+        backendConnected = true;
+        if (active) setApiAvailable(true);
+        return apiRequest<Comic[]>('/api/comics');
+      })
+      .then((records) => {
+        if (!active) return;
+        setComics(records);
+        setSelectedComicId(records[0]?.id ?? '');
+        setSelectedChapterId(records[0]?.chapters[0]?.id ?? '');
+      })
+      .catch((reason: unknown) => {
+        if (active && backendConnected) {
+          setCatalogError(
+            reason instanceof Error ? reason.message : 'Không thể tải thư viện truyện.',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const openReader = useCallback(
+    (chapterId?: string) => {
+      if (chapterId) setSelectedChapterId(chapterId);
+      setIsReading(true);
+      setCurrentPage(0);
+      window.scrollTo({ top: 0 });
+    },
+    [],
+  );
 
   const returnToHome = useCallback(() => {
     setIsReading(false);
+    setIsStudioOpen(false);
     window.scrollTo({ top: 0 });
   }, []);
 
   const goToPage = useCallback(
     (pageIndex: number) => {
-      const boundedIndex = Math.max(0, Math.min(pageIndex, pages.length - 1));
+      const boundedIndex = Math.max(0, Math.min(pageIndex, readerPages.length - 1));
       pageRefs.current[boundedIndex]?.scrollIntoView({
         behavior: 'smooth',
         block: 'start',
       });
       setCurrentPage(boundedIndex);
     },
-    [],
+    [readerPages.length],
   );
 
   useEffect(() => {
-    if (!isReading || pages.length === 0) return;
+    if (!isReading || readerPages.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -76,7 +165,7 @@ function App() {
     });
 
     return () => observer.disconnect();
-  }, [isReading]);
+  }, [isReading, readerPages]);
 
   useEffect(() => {
     if (!isReading) return;
@@ -97,7 +186,11 @@ function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentPage, goToPage, isReading, returnToHome]);
 
-  if (isReading) {
+  if (isStudioOpen) {
+    return <Studio onClose={returnToHome} />;
+  }
+
+  if (isReading && activeComic) {
     return (
       <main className="reader">
         <header className="reader-bar">
@@ -106,30 +199,30 @@ function App() {
             <span>Trang truyện</span>
           </button>
           <div className="reader-title">
-            <span>LUÂN GIỚI: MẶT NẠ BẠC</span>
-            <strong>Chương 1</strong>
+            <span>{activeComic.title.toLocaleUpperCase('vi')}</span>
+            <strong>{activeChapter?.title ?? 'Chưa có chương'}</strong>
           </div>
           <div className="reader-counter">
-            {pages.length > 0 ? currentPage + 1 : 0}
-            <span> / {pages.length} trang</span>
+            {readerPages.length > 0 ? currentPage + 1 : 0}
+            <span> / {readerPages.length} trang</span>
           </div>
         </header>
 
         <div className="reader-progress" aria-hidden="true">
           <span
             style={{
-              width: `${pages.length ? ((currentPage + 1) / pages.length) * 100 : 0}%`,
+              width: `${readerPages.length ? ((currentPage + 1) / readerPages.length) * 100 : 0}%`,
             }}
           />
         </div>
 
-        <section className="reader-pages" aria-label="Các trang Chương 1">
-          {pages.map((page, index) => (
+        <section className="reader-pages" aria-label={`Các trang ${activeChapter?.title ?? ''}`}>
+          {readerPages.map((page, index) => (
             <img
-              alt={`Luân Giới: Mặt Nạ Bạc — Chương 1, trang ${page.number}`}
+              alt={`${activeComic.title} — ${activeChapter?.title}, trang ${index + 1}`}
               className="reader-page"
               data-page-index={index}
-              key={page.number}
+              key={page.id}
               loading={index < 2 ? 'eager' : 'lazy'}
               ref={(element) => {
                 pageRefs.current[index] = element;
@@ -137,8 +230,8 @@ function App() {
               src={page.url}
             />
           ))}
-          {pages.length === 0 && (
-            <p className="reader-empty">Chưa tìm thấy trang truyện.</p>
+          {readerPages.length === 0 && (
+            <p className="reader-empty">Chương này chưa có trang truyện.</p>
           )}
         </section>
 
@@ -153,11 +246,11 @@ function App() {
             Trang trước
           </button>
           <span>
-            Trang {pages.length ? currentPage + 1 : 0} / {pages.length}
+            Trang {readerPages.length ? currentPage + 1 : 0} / {readerPages.length}
           </span>
           <button
             className="reader-page-button"
-            disabled={currentPage >= pages.length - 1}
+            disabled={currentPage >= readerPages.length - 1}
             onClick={() => goToPage(currentPage + 1)}
             type="button"
           >
@@ -170,132 +263,205 @@ function App() {
     );
   }
 
+  if (!activeComic) {
+    return (
+      <main>
+        <nav className="topbar">
+          <a className="wordmark" href="#trang-chu">
+            <span className="wordmark-mark">輪</span>
+            <span>WEBTOON STUDIO</span>
+          </a>
+          <button className="topbar-studio" onClick={() => setIsStudioOpen(true)} type="button">
+            Studio <span>↗</span>
+          </button>
+        </nav>
+        <section className="empty-catalog" id="trang-chu">
+          <p className="eyebrow">THƯ VIỆN CỦA BẠN</p>
+          <h1>Chưa có bộ truyện nào</h1>
+          <p>Tạo bộ truyện đầu tiên trong Studio để bắt đầu xuất bản.</p>
+          <button className="button button-primary" onClick={() => setIsStudioOpen(true)} type="button">
+            Mở Studio <ArrowIcon direction="right" />
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  const descriptionParagraphs = activeComic.description.split('\n\n');
+  const lastParagraph = descriptionParagraphs[descriptionParagraphs.length - 1];
+  const citation = lastParagraph?.startsWith('— Trích')
+    ? descriptionParagraphs.pop()
+    : '';
+
   return (
     <main>
       <nav className="topbar">
         <a
-          aria-label="Luân Giới: Mặt Nạ Bạc — trang chủ"
+          aria-label="Webtoon Studio — trang chủ"
           className="wordmark"
           href="#trang-chu"
+          onClick={() => setSelectedComicId(activeComic.id)}
         >
           <span className="wordmark-mark">輪</span>
-          <span>MẶT NẠ BẠC</span>
+          <span>WEBTOON STUDIO</span>
         </a>
-        <a className="topbar-link" href="#chuong-truyen">
-          Chương truyện
-        </a>
+        <div className="topbar-actions">
+          <a className="topbar-link" href="#chuong-truyen">
+            Chương truyện
+          </a>
+          <button
+            className="topbar-studio"
+            onClick={() => setIsStudioOpen(true)}
+            type="button"
+          >
+            Studio <span>↗</span>
+          </button>
+        </div>
       </nav>
+      {catalogError && (
+        <p className="catalog-error" role="alert">
+          Không tải được dữ liệu mới nhất: {catalogError}
+        </p>
+      )}
 
       <section className="hero" id="trang-chu">
         <div className="hero-aura" aria-hidden="true" />
         <div className="hero-content">
           <div className="cover-frame">
             <img
-              alt="Bìa truyện Luân Giới: Mặt Nạ Bạc"
+              alt={`Bìa truyện ${activeComic.title}`}
               className="cover-image"
               fetchPriority="high"
-              src={cover}
+              src={activeComic.coverUrl || cover}
             />
             <span className="cover-stamp">TRUYỆN GỐC</span>
           </div>
 
           <div className="hero-copy">
-            <p className="eyebrow"><span /> THẾ GIỚI CỦA NHỮNG CHIẾC MẶT NẠ</p>
-            <h1>
-              Luân Giới:
-              <br />
-              <span>Mặt Nạ Bạc</span>
-            </h1>
+            <p className="eyebrow"><span /> THẾ GIỚI CỦA NHỮNG CÂU CHUYỆN</p>
+            <h1>{activeComic.title}</h1>
             <blockquote className="hero-description">
-              <p>
-                Hắn giết người với tốc độ nhanh như cắt, mạnh mẽ và quyết đoán
-                như đại bàng, lẩn trốn và ẩn thân còn hơn cả sói.
-              </p>
-              <p>
-                Hắn lạnh lùng và tàn độc với lũ quan ăn trên ngồi trốc, khinh
-                miệt những kẻ dùng tiền bạc để chà đạp mạng sống, nhưng lại chưa
-                bao giờ lạm sát người vô tội.
-              </p>
-              <p>
-                Mỗi lần xuất hiện, hắn đều mang chiếc mặt nạ cười trắng toát che
-                kín gương mặt, chỉ để lộ mái tóc bạc nổi bật giữa màn đêm.
-              </p>
-              <p>
-                Người đầu tiên gọi hắn là &quot;Mặt Nạ Bạc&quot; chính là thám tử
-                lừng danh Nguyễn Minh Khang. Từ đó, cái tên ấy trở thành nỗi ám
-                ảnh của cả Đông Thành.
-              </p>
-              <p>
-                Ít ai ngờ rằng, dưới chiếc mặt nạ ấy... lại chỉ là một học sinh
-                bình thường.
-              </p>
-              <cite>
-                — Trích Nhật Báo Đại Nam, số 25, phát hành ngày 29 tháng 5 năm
-                Luân Lịch 880.
-              </cite>
+              {descriptionParagraphs.filter(Boolean).map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+              {citation && <cite>{citation}</cite>}
             </blockquote>
             <div className="story-meta">
               <span className="status-dot" />
-              <span>Đang ra</span>
+              <span>{activeComic.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'}</span>
               <i />
-              <span>Webtoon</span>
+              <span>{activeComic.chapters.length} chương</span>
               <i />
               <span>Tiếng Việt</span>
             </div>
             <div className="hero-actions">
-              <button className="button button-primary" onClick={openReader} type="button">
-                Đọc chương 1
+              <button
+                className="button button-primary"
+                disabled={!activeChapter}
+                onClick={() => activeChapter && openReader(activeChapter.id)}
+                type="button"
+              >
+                Đọc truyện
                 <ArrowIcon direction="right" />
               </button>
               <a className="button button-quiet" href="#chuong-truyen">
-                Khám phá truyện
+                Danh sách chương
               </a>
             </div>
             <div className="hero-footnote">
               <span className="footnote-line" />
-              <span>CUỘC HÀNH TRÌNH BẮT ĐẦU TỪ ĐÂY</span>
+              <span>MỖI CÂU CHUYỆN MỞ RA MỘT THẾ GIỚI</span>
             </div>
           </div>
         </div>
-        <span className="hero-index" aria-hidden="true">01 <i /> 32</span>
+        <span className="hero-index" aria-hidden="true">
+          {String(activeComic.chapters.length).padStart(2, '0')}
+          <i />
+          {String(activeComic.chapters.reduce((sum, chapter) => sum + chapter.pages.length, 0)).padStart(2, '0')}
+        </span>
       </section>
 
       <section className="chapters-section" id="chuong-truyen">
+        {availableComics.length > 1 && (
+          <div className="catalog-section">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">THƯ VIỆN CỦA BẠN</p>
+                <h2>Bộ truyện</h2>
+              </div>
+              <span className="chapter-total">{availableComics.length} bộ truyện</span>
+            </div>
+            <div className="catalog-grid">
+              {availableComics.map((comic) => (
+                <button
+                  className={`catalog-card${comic.id === activeComic.id ? ' is-selected' : ''}`}
+                  key={comic.id}
+                  onClick={() => {
+                    setSelectedComicId(comic.id);
+                    setSelectedChapterId(comic.chapters[0]?.id ?? '');
+                  }}
+                  type="button"
+                >
+                  <img alt="" loading="lazy" src={comic.coverUrl || cover} />
+                  <span>
+                    <strong>{comic.title}</strong>
+                    <small>{comic.chapters.length} chương</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="section-heading">
           <div>
             <p className="eyebrow">MỞ CÁNH CỬA ĐẦU TIÊN</p>
             <h2>Chương truyện</h2>
           </div>
-          <span className="chapter-total">01 chương</span>
+          <span className="chapter-total">
+            {String(activeComic.chapters.length).padStart(2, '0')} chương
+          </span>
         </div>
 
-        <button className="chapter-card" onClick={openReader} type="button">
-          <span className="chapter-number">01</span>
-          <span className="chapter-info">
-            <strong>Chương 1</strong>
-            <span>Khởi đầu của Luân Giới</span>
-          </span>
-          <span className="chapter-pages">{pages.length} trang</span>
-          <span className="chapter-open" aria-label="Đọc chương 1">
-            <ArrowIcon direction="right" />
-          </span>
-        </button>
+        <div className="chapter-list">
+          {activeComic.chapters.map((chapter, index) => (
+            <button
+              className="chapter-card"
+              key={chapter.id}
+              onClick={() => openReader(chapter.id)}
+              type="button"
+            >
+              <span className="chapter-number">{String(index + 1).padStart(2, '0')}</span>
+              <span className="chapter-info">
+                <strong>{chapter.title}</strong>
+                <span>{chapter.description || 'Bắt đầu đọc chương này'}</span>
+              </span>
+              <span className="chapter-pages">{chapter.pages.length} trang</span>
+              <span className="chapter-open" aria-label={`Đọc ${chapter.title}`}>
+                <ArrowIcon direction="right" />
+              </span>
+            </button>
+          ))}
+          {activeComic.chapters.length === 0 && (
+            <p className="reader-empty">Chưa có chương. Hãy thêm chương trong Studio.</p>
+          )}
+        </div>
 
         <div className="about-strip">
           <span className="about-symbol" aria-hidden="true">輪</span>
           <p>
-            <strong>Một thế giới. Muôn vàn chiếc mặt nạ.</strong>
-            <span>Hãy bắt đầu hành trình của bạn từ chương đầu tiên.</span>
+            <strong>Những câu chuyện của bạn, trong một không gian riêng.</strong>
+            <span>Tạo bộ truyện mới và quản lý nội dung trong Studio.</span>
           </p>
-          <button className="text-link" onClick={openReader} type="button">
-            Bắt đầu đọc <ArrowIcon direction="right" />
+          <button className="text-link" onClick={() => setIsStudioOpen(true)} type="button">
+            Mở Studio <ArrowIcon direction="right" />
           </button>
         </div>
       </section>
 
       <footer className="site-footer">
-        <span>LUÂN GIỚI: MẶT NẠ BẠC</span>
-        <span>ĐƯỢC THỰC HIỆN VỚI TÌNH YÊU DÀNH CHO WEBTOON</span>
+        <span>WEBTOON STUDIO</span>
+        <span>KHÔNG GIAN SÁNG TÁC VÀ ĐỌC TRUYỆN CỦA BẠN</span>
       </footer>
     </main>
   );
