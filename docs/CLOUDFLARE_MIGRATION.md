@@ -21,7 +21,7 @@ Out of scope: reader accounts, comments, social features, subscriptions, multi-t
 - Media: Cloudflare R2.
 - No custom domain at this stage.
 - Original image files are retained in R2 as archival assets.
-- Optimized WebP derivatives are served to readers. The browser caps derivative width rather than total dimensions so long vertical panels are not unnecessarily shrunk.
+- Optimized WebP derivatives are served to readers. The browser caps derivative width at 2400 px and height at 16000 px to stay within WebP encoder limits; ordinary long vertical panels retain their natural scale.
 
 ## Branch and safety
 
