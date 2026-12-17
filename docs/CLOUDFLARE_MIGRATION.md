@@ -66,3 +66,16 @@ R2 key convention:
 ## Current limitations
 
 The repository's existing frontend still uses same-origin `/api` calls and its fallback catalog imports chapter images from the Git repository. The frontend must be migrated before Git-tracked assets can safely be removed. The existing Express backend remains the current implementation until the Worker API has parity and passes tests.
+
+## Local setup (not yet executed)
+
+1. Install dependencies with `npm ci`.
+2. Create the D1 database and R2 bucket in your own Cloudflare account:
+   - `npx wrangler d1 create webtoonmnb`
+   - `npx wrangler r2 bucket create webtoonmnb-media`
+3. Copy the D1 database ID returned by Cloudflare into `cloudflare/wrangler.toml`.
+4. Copy `.dev.vars.example` to `.dev.vars` and replace both values with private credentials.
+5. Apply the schema locally with `npm run cf:d1:migrate`; start the Worker with `npm run cf:dev`.
+6. Set the GitHub repository variable `VITE_API_BASE_URL` to the Worker URL only after the Worker has passed local acceptance tests.
+
+Production secrets and remote D1 migrations are deliberately not configured by this branch. The `cf:deploy` script is available for later use but must not be run until the user explicitly approves production deployment.
