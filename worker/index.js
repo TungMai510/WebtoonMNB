@@ -52,7 +52,7 @@ function publicComic(row, chapters = []) {
     description: row.description,
     status: row.status,
     coverUrl: row.cover_url || "",
-    coverStorageKey: row.cover_original_key || null,
+    coverStorageKey: null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     chapters,
@@ -77,7 +77,7 @@ function publicPage(row, origin) {
     id: row.id,
     chapterId: row.chapter_id,
     url: origin + "/media/" + encodeURIComponent(row.webp_key).replaceAll("%2F", "/"),
-    storageKey: row.original_key,
+    storageKey: null,
     originalName: row.original_name,
     order: row.sort_order,
   };
@@ -158,19 +158,24 @@ async function validateImage(file, expectedType = null) {
 
 async function storeImage(env, file, originalKey, webpFile, webpKey) {
   await validateImage(file);
+  if (!(webpFile instanceof File)) {
+    throw new HttpError(400, "Thiếu ảnh WebP tối ưu. Hãy tải ảnh bằng Studio mới nhất.");
+  }
+  await validateImage(webpFile, "image/webp");
+
   await env.MEDIA.put(originalKey, file.stream(), {
     httpMetadata: { contentType: file.type },
     customMetadata: { originalName: safeFileName(file.name) },
   });
-  let servedKey = originalKey;
-  if (webpFile) {
-    await validateImage(webpFile, "image/webp");
+  try {
     await env.MEDIA.put(webpKey, webpFile.stream(), {
       httpMetadata: { contentType: "image/webp", cacheControl: "public, max-age=31536000, immutable" },
     });
-    servedKey = webpKey;
+  } catch (cause) {
+    await deleteObject(env, originalKey);
+    throw cause;
   }
-  return { originalKey, servedKey };
+  return { originalKey, servedKey: webpKey };
 }
 
 async function deleteObject(env, key) {
@@ -433,7 +438,7 @@ async function handleApi(request, env, url) {
 
 async function handleMedia(request, env, url) {
   const key = decodeURIComponent(url.pathname.slice("/media/".length));
-  if (!key || key.includes("..")) return error("Không tìm thấy ảnh.", 404);
+  if (!key || key.includes("..") || !key.startsWith("webp/")) return error("Không tìm thấy ảnh.", 404);
   const object = await env.MEDIA.get(key);
   if (!object) return error("Không tìm thấy ảnh.", 404);
   const headers = new Headers();
