@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker from "../worker/index.js";
@@ -56,7 +57,15 @@ function createEnvironment() {
   const MEDIA = {
     async put(key, value, options = {}) {
       const bytes = await new Response(value).arrayBuffer();
-      objects.set(key, { bytes, contentType: options.httpMetadata?.contentType || "application/octet-stream" });
+      objects.set(key, {
+        bytes,
+        contentType: options.httpMetadata?.contentType || "application/octet-stream",
+        customMetadata: options.customMetadata || {},
+      });
+    },
+    async head(key) {
+      const item = objects.get(key);
+      return item ? { size: item.bytes.byteLength, customMetadata: item.customMetadata } : null;
     },
     async get(key) {
       const item = objects.get(key);
@@ -213,6 +222,31 @@ test("admin can upload a cover and chapter pages, read WebP, reorder and delete"
   const originalKey = [...objects.keys()].find((key) => key.startsWith("originals/pages/"));
   assert.ok(webpKey);
   assert.ok(originalKey);
+
+  const checksum = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const unauthorizedVerification = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    body: {},
+  });
+  assert.equal(unauthorizedVerification.status, 401);
+  const verification = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    token,
+    body: {
+      cover: { originalSha256: checksum(PNG), webpSha256: checksum(WEBP) },
+      pages: ["trang1.png", "trang2.png"].map((originalName) => ({
+        chapterId: chapter.id,
+        originalName,
+        originalSha256: checksum(PNG),
+        webpSha256: checksum(WEBP),
+      })),
+    },
+  });
+  assert.equal(verification.status, 200);
+  const verificationResult = await verification.json();
+  assert.equal(verificationResult.ok, true);
+  assert.equal(verificationResult.verifiedPages, 2);
+  assert.deepEqual(verificationResult.issues, []);
 
   const served = await worker.fetch(new Request(API + "/media/" + webpKey), env);
   assert.equal(served.status, 200);
