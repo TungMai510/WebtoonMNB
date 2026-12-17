@@ -386,6 +386,7 @@ async function handleApi(request, env, url) {
       if (!Number.isInteger(target) || target < 0 || target >= list.length || source < 0) throw new HttpError(400, "Vị trí trang không hợp lệ.");
       const [moved] = list.splice(source, 1);
       list.splice(target, 0, moved);
+      await env.DB.prepare("UPDATE pages SET sort_order = -sort_order - 1 WHERE chapter_id = ?").bind(chapterId).run();
       const updates = list.map((item, order) => env.DB.prepare("UPDATE pages SET sort_order=? WHERE id=?").bind(order, item));
       await env.DB.batch(updates);
       return json(await getPages(env, chapterId, origin));
