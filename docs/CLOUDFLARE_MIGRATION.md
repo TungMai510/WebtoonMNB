@@ -21,7 +21,7 @@ Out of scope: reader accounts, comments, social features, subscriptions, multi-t
 - Media: Cloudflare R2.
 - No custom domain at this stage.
 - Original image files are retained in R2 as archival assets.
-- Optimized WebP derivatives are served to readers.
+- Optimized WebP derivatives are served to readers. The browser caps derivative width rather than total dimensions so long vertical panels are not unnecessarily shrunk.
 
 ## Branch and safety
 
@@ -75,7 +75,8 @@ The repository's existing frontend still uses same-origin `/api` calls and its f
    - `npx wrangler r2 bucket create webtoonmnb-media`
 3. Copy the D1 database ID returned by Cloudflare into `cloudflare/wrangler.toml`.
 4. Copy `.dev.vars.example` to `.dev.vars` and replace both values with private credentials.
-5. Apply the schema locally with `npm run cf:d1:migrate`; start the Worker with `npm run cf:dev`.
-6. Set the GitHub repository variable `VITE_API_BASE_URL` to the Worker URL only after the Worker has passed local acceptance tests.
+5. Set local Worker secrets in `.dev.vars` (`ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters). For a future remote Worker, set these with `npx wrangler secret put ADMIN_EMAIL` and `npx wrangler secret put ADMIN_PASSWORD`; never commit real values.
+6. Apply the schema locally with `npm run cf:d1:migrate`; start the Worker with `npm run cf:dev`.
+8. Set the GitHub repository variable `VITE_API_BASE_URL` to the Worker URL only after the Worker has passed local acceptance tests.
 
 Production secrets and remote D1 migrations are deliberately not configured by this branch. The `cf:deploy` script is available for later use but must not be run until the user explicitly approves production deployment.
