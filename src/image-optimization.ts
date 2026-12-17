@@ -5,9 +5,10 @@ export async function createWebpDerivative(
 ): Promise<File> {
   const bitmap = await createImageBitmap(source);
   try {
-    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxDimension / bitmap.width);
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
+    if (height > 32767) throw new Error("Ảnh quá dài, hãy chia thành các ảnh nhỏ hơn trước khi tải lên.");
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
