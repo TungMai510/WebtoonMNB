@@ -1,4 +1,5 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\\/$/, "");
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL || "";
+const API_BASE_URL = configuredApiBase.endsWith("/") ? configuredApiBase.slice(0, -1) : configuredApiBase;
 const SESSION_KEY = "webtoonmnb_admin_token";
 
 function apiUrl(input: string) {
