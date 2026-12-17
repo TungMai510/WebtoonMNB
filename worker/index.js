@@ -373,8 +373,9 @@ async function handleApi(request, env, url) {
       const optimized = form.getAll("imagesWebp").filter((item) => item instanceof File);
       if (!originals.length) throw new HttpError(400, "Hãy chọn ít nhất một trang truyện.");
       if (originals.length > 20) throw new HttpError(413, "Mỗi lần chỉ tải tối đa 20 ảnh.");
-      if (originals.reduce((sum, file) => sum + file.size, 0) > MAX_BATCH_BYTES) throw new HttpError(413, "Tổng ảnh mỗi lần tải không được vượt quá 80 MB.");
-      if (optimized.length && optimized.length !== originals.length) throw new HttpError(400, "Số ảnh WebP không khớp với ảnh gốc.");
+      if (optimized.length !== originals.length) throw new HttpError(400, "Số ảnh WebP không khớp với ảnh gốc.");
+      const totalBytes = [...originals, ...optimized].reduce((sum, file) => sum + file.size, 0);
+      if (totalBytes > MAX_BATCH_BYTES) throw new HttpError(413, "Tổng ảnh gốc và WebP mỗi lần tải không được vượt quá 80 MB.");
       const row = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM pages WHERE chapter_id=?").bind(chapterId).first();
       const saved = [];
       const uploadedKeys = [];
