@@ -1,6 +1,7 @@
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL || "";
 const API_BASE_URL = configuredApiBase.endsWith("/") ? configuredApiBase.slice(0, -1) : configuredApiBase;
 const SESSION_KEY = "webtoonmnb_admin_token";
+export const usesCloudflareApi = Boolean(API_BASE_URL);
 
 function apiUrl(input: string) {
   return API_BASE_URL && input.startsWith("/api/") ? `${API_BASE_URL}${input}` : input;
