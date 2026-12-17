@@ -65,6 +65,8 @@ def optimize_webp(source: bytes, max_width: int) -> bytes:
         result = output.getvalue()
         if not result:
             raise RuntimeError("Không tạo được ảnh WebP.")
+        if len(result) > MAX_FILE_BYTES:
+            raise RuntimeError("Ảnh WebP sau tối ưu vẫn vượt quá giới hạn 15 MB.")
         return result
 
 
