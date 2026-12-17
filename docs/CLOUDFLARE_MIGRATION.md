@@ -1,0 +1,68 @@
+# WebtoonMNB — Cloudflare migration
+
+## Scope
+
+WebtoonMNB is a personal webtoon publishing site, not a multi-author platform.
+The supported product surface is intentionally limited to:
+
+- Public comic introduction and cover.
+- Public chapter list and vertical image reader.
+- One private administrator login.
+- Create/edit/delete comics and chapters.
+- Upload, order, replace and delete chapter images.
+
+Out of scope: reader accounts, comments, social features, subscriptions, multi-tenant roles, creator marketplace, AI authoring studio.
+
+## Confirmed deployment target
+
+- Frontend: GitHub Pages.
+- API: Cloudflare Workers on workers.dev.
+- Metadata: Cloudflare D1.
+- Media: Cloudflare R2.
+- No custom domain at this stage.
+- Original image files are retained in R2 as archival assets.
+- Optimized WebP derivatives are served to readers.
+
+## Branch and safety
+
+Implementation branch: `refactor/cloudflare-personal-publishing`
+
+The production `main` branch must not be modified. Do not merge, push to `main`, configure production secrets, or deploy production services without explicit user approval.
+
+## Data model
+
+- `comics`: title, description, publication state and cover references.
+- `chapters`: comic relationship, title, description and explicit order.
+- `pages`: chapter relationship, original filename, original R2 key, WebP R2 key and explicit order.
+- `admin_sessions`: hashed bearer-token sessions with expiry and revocation.
+
+R2 key convention:
+
+- `originals/covers/{comicId}/{assetId}.{ext}`
+- `webp/covers/{comicId}/{assetId}.webp`
+- `originals/pages/{chapterId}/{assetId}.{ext}`
+- `webp/pages/{chapterId}/{assetId}.webp`
+
+## Migration sequence
+
+1. Add Worker API and D1 schema without changing the current public site.
+2. Add a local development path and API contract tests.
+3. Add browser-side WebP derivative generation while preserving the original upload.
+4. Add a migration utility that imports the current cover and chapter images to R2 and verifies byte counts/checksums and ordering.
+5. Switch frontend API and media URLs to the Worker endpoint.
+6. Run clean-browser acceptance tests for public reading and administrator workflows.
+7. Only after explicit approval, provision production resources and deploy.
+
+## Data safety rules
+
+- Never delete source images from Git until every original and WebP object is verified in R2 and the migrated catalog is verified.
+- Keep original assets immutable; replacing a page creates new keys before updating metadata.
+- Do not expose R2 write credentials to the browser.
+- Require an administrator session for every mutation.
+- Restrict CORS to the GitHub Pages origin and local development origin.
+- Use short-lived bearer sessions stored in sessionStorage; store only token hashes in D1.
+- Do not treat a successful upload as a successful migration until the D1 record and both R2 objects are verified.
+
+## Current limitations
+
+The repository's existing frontend still uses same-origin `/api` calls and its fallback catalog imports chapter images from the Git repository. The frontend must be migrated before Git-tracked assets can safely be removed. The existing Express backend remains the current implementation until the Worker API has parity and passes tests.
