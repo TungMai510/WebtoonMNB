@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from './api';
+import { createWebpDerivative } from './image-optimization';
 import type { Comic, ComicChapter, ComicPage } from './types';
 
 function pathForComic(comicId: string) {
@@ -197,6 +198,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
     await performAction(async () => {
       const form = new FormData();
       form.append('cover', file);
+      form.append('coverWebp', await createWebpDerivative(file, 1600, 0.88));
       await apiRequest(`${pathForComic(selectedComic.id)}/cover`, {
         method: 'POST',
         body: form,
@@ -208,15 +210,21 @@ export default function Studio({ onClose }: { onClose: () => void }) {
   async function uploadPages(files: FileList | null) {
     if (!selectedComic || !selectedChapter || !files?.length) return;
     await performAction(async () => {
-      const form = new FormData();
       const orderedFiles = Array.from(files).sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
       );
-      orderedFiles.forEach((file) => form.append('images', file));
-      await apiRequest(
-        `${pathForChapter(selectedComic.id, selectedChapter.id)}/pages`,
-        { method: 'POST', body: form },
-      );
+      for (let start = 0; start < orderedFiles.length; start += 5) {
+        const batch = orderedFiles.slice(start, start + 5);
+        const form = new FormData();
+        for (const file of batch) {
+          form.append('images', file);
+          form.append('imagesWebp', await createWebpDerivative(file, 2400, 0.88));
+        }
+        await apiRequest(
+          `${pathForChapter(selectedComic.id, selectedChapter.id)}/pages`,
+          { method: 'POST', body: form },
+        );
+      }
       await loadComics(selectedComic.id);
       setSelectedChapterId(selectedChapter.id);
     }, 'Đã tải và sắp xếp ảnh chương.');
