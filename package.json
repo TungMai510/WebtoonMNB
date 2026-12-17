@@ -11,7 +11,10 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "cf:dev": "npx wrangler dev --config cloudflare/wrangler.toml",
+    "cf:deploy": "npx wrangler deploy --config cloudflare/wrangler.toml",
+    "cf:d1:migrate": "npx wrangler d1 migrations apply webtoonmnb --local --config cloudflare/wrangler.toml"
   },
   "dependencies": {
     "@azure/data-tables": "^13.3.2",
