@@ -24,3 +24,9 @@ npm run preview
 ```
 
 Ảnh bìa và trang truyện được lưu trong thư mục dự án, nên giữ nguyên `Bìa Chính thức.png` và `Chương 1/` khi chạy hoặc triển khai website.
+
+## Xuất bản lên GitHub Pages
+
+Workflow trong `.github/workflows/deploy-pages.yml` tự build và xuất bản website mỗi khi có thay đổi trên nhánh `main`. Trong repository GitHub, vào **Settings → Pages**, chọn **GitHub Actions** làm nguồn triển khai. Sau khi workflow hoàn tất, website sẽ có tại:
+
+<https://tungmai510.github.io/WebtoonMNB/>
