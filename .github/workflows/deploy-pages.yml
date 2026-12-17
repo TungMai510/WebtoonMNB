@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'refactor/cloudflare-personal-publishing']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,8 @@ jobs:
         run: npm test
 
       - name: Build website
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: npm run build
 
       - name: Configure GitHub Pages
@@ -45,6 +47,7 @@ jobs:
           path: dist
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
