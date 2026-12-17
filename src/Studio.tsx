@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiRequest } from './api';
+import { apiRequest, usesCloudflareApi } from './api';
 import { createWebpDerivative } from './image-optimization';
 import type { Comic, ComicChapter, ComicPage } from './types';
 
@@ -198,7 +198,9 @@ export default function Studio({ onClose }: { onClose: () => void }) {
     await performAction(async () => {
       const form = new FormData();
       form.append('cover', file);
-      form.append('coverWebp', await createWebpDerivative(file, 1600, 0.88));
+      if (usesCloudflareApi) {
+        form.append('coverWebp', await createWebpDerivative(file, 1600, 0.88));
+      }
       await apiRequest(`${pathForComic(selectedComic.id)}/cover`, {
         method: 'POST',
         body: form,
@@ -218,7 +220,9 @@ export default function Studio({ onClose }: { onClose: () => void }) {
         const form = new FormData();
         for (const file of batch) {
           form.append('images', file);
-          form.append('imagesWebp', await createWebpDerivative(file, 2400, 0.88));
+          if (usesCloudflareApi) {
+            form.append('imagesWebp', await createWebpDerivative(file, 2400, 0.88));
+          }
         }
         await apiRequest(
           `${pathForChapter(selectedComic.id, selectedChapter.id)}/pages`,
