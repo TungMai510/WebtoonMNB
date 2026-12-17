@@ -10,13 +10,13 @@ export async function apiRequest<T>(
   init?: RequestInit,
 ): Promise<T> {
   const headers = new Headers(init?.headers);
-  const token = sessionStorage.getItem(SESSION_KEY);
+  const token = API_BASE_URL ? sessionStorage.getItem(SESSION_KEY) : null;
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const response = await fetch(apiUrl(input), {
     ...init,
     headers,
-    credentials: "omit",
+    credentials: API_BASE_URL ? "omit" : "same-origin",
   });
 
   if (!response.ok) {
