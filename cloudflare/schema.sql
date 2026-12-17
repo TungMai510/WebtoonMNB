@@ -49,3 +49,12 @@ CREATE INDEX IF NOT EXISTS idx_pages_chapter_order
 
 CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry
   ON admin_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  ip_hash TEXT PRIMARY KEY,
+  window_started_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_attempts_window
+  ON login_attempts (window_started_at);
