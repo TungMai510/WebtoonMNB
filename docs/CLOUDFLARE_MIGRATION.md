@@ -76,7 +76,19 @@ The repository's existing frontend still uses same-origin `/api` calls and its f
 3. Copy the D1 database ID returned by Cloudflare into `cloudflare/wrangler.toml`.
 4. Copy `.dev.vars.example` to `.dev.vars` and replace both values with private credentials.
 5. Set local Worker secrets in `.dev.vars` (`ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters). For a future remote Worker, set these with `npx wrangler secret put ADMIN_EMAIL` and `npx wrangler secret put ADMIN_PASSWORD`; never commit real values.
-6. Apply the schema locally with `npm run cf:d1:migrate`; start the Worker with `npm run cf:dev`.
+7. Apply the schema locally with `npm run cf:d1:migrate`; start the Worker with `npm run cf:dev`.
 8. Set the GitHub repository variable `VITE_API_BASE_URL` to the Worker URL only after the Worker has passed local acceptance tests.
 
 Production secrets and remote D1 migrations are deliberately not configured by this branch. The `cf:deploy` script is available for later use but must not be run until the user explicitly approves production deployment.
+
+## Existing comic data migration
+
+The repository currently contains the original cover `Bìa Chính thức.png` and 32 ordered source images in `Chương 1/`. The migration helper is deliberately separate from deployment:
+
+1. Install its optional image encoder: `python -m pip install -r scripts/requirements-migrate.txt`.
+2. Run a local dry-run first: `python scripts/migrate-legacy-to-cloudflare.py --dry-run`.
+3. After a Worker and D1/R2 resources have been provisioned and tested, set `WEBTOON_API_URL` and `WEBTOON_ADMIN_EMAIL`. The script prompts for the admin password; do not place credentials in source files.
+4. Run `python scripts/migrate-legacy-to-cloudflare.py` from the repository root.
+5. The script creates the comic as a draft, uploads the cover and 32 pages, resumes using a local ignored manifest, verifies original and WebP SHA-256 metadata in R2, and only then publishes the comic.
+
+The manifest is stored under `.data/cloudflare-migration.json` and is ignored by Git. The script never deletes or modifies the source images. It must not be run until the Cloudflare account resources and credentials are intentionally configured.
