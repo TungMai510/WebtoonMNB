@@ -18,6 +18,10 @@ async function sha256(value) {
   return bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 
+async function sha256Bytes(value) {
+  return bytesToHex(await crypto.subtle.digest("SHA-256", value));
+}
+
 function corsHeaders(origin, env) {
   const allowed = new Set([env.ALLOWED_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"].filter(Boolean));
   if (!origin || !allowed.has(origin)) return {};
@@ -163,13 +167,16 @@ async function storeImage(env, file, originalKey, webpFile, webpKey) {
   }
   await validateImage(webpFile, "image/webp");
 
+  const originalChecksum = await sha256Bytes(await file.arrayBuffer());
+  const webpChecksum = await sha256Bytes(await webpFile.arrayBuffer());
   await env.MEDIA.put(originalKey, file.stream(), {
     httpMetadata: { contentType: file.type },
-    customMetadata: { originalName: safeFileName(file.name) },
+    customMetadata: { originalName: safeFileName(file.name), sha256: originalChecksum },
   });
   try {
     await env.MEDIA.put(webpKey, webpFile.stream(), {
       httpMetadata: { contentType: "image/webp", cacheControl: "public, max-age=31536000, immutable" },
+      customMetadata: { sha256: webpChecksum },
     });
   } catch (cause) {
     await deleteObject(env, originalKey);
@@ -252,6 +259,11 @@ async function handleApi(request, env, url) {
       "INSERT INTO comics (id,title,description,status,created_at,updated_at) VALUES (?,?,?,?,?,?)"
     ).bind(comicId, title, description, status, now, now).run();
     return json(publicComic(await getComic(env, comicId)), 201);
+  }
+
+  const verifyMatch = path.match(/^\/api\/admin\/comics\/([^/]+)\/verify$/);
+  if (verifyMatch && request.method === "POST") {
+    return handleMigrationVerification(request, env, decodeURIComponent(verifyMatch[1]));
   }
 
   const comicMatch = path.match(/^\/api\/comics\/([^/]+)$/);
@@ -435,6 +447,63 @@ async function handleApi(request, env, url) {
   }
 
   throw new HttpError(404, "Không tìm thấy API.");
+}
+
+async function handleMigrationVerification(request, env, comicId) {
+  await requireAdmin(request, env);
+  const comic = await getComic(env, comicId);
+  if (!comic) throw new HttpError(404, "Không tìm thấy bộ truyện.");
+  const body = await request.json().catch(() => ({}));
+  const issues = [];
+
+  const checkObject = async (key, expectedChecksum, label) => {
+    if (!key) {
+      issues.push(label + ": thiếu khóa lưu trữ trong D1");
+      return;
+    }
+    const object = await env.MEDIA.head(key);
+    if (!object) {
+      issues.push(label + ": không tìm thấy đối tượng trong R2");
+      return;
+    }
+    if (!object.customMetadata?.sha256) {
+      issues.push(label + ": thiếu SHA-256 metadata");
+      return;
+    }
+    if (expectedChecksum && object.customMetadata.sha256 !== expectedChecksum) {
+      issues.push(label + ": SHA-256 không khớp");
+    }
+  };
+
+  await checkObject(comic.cover_original_key, body.cover?.originalSha256, "Ảnh bìa gốc");
+  await checkObject(comic.cover_webp_key, body.cover?.webpSha256, "Ảnh bìa WebP");
+
+  const { results: pages } = await env.DB.prepare(
+    "SELECT pages.id, pages.chapter_id, pages.original_name, pages.original_key, pages.webp_key FROM pages JOIN chapters ON pages.chapter_id = chapters.id WHERE chapters.comic_id = ? ORDER BY chapters.sort_order, pages.sort_order"
+  ).bind(comicId).all();
+  const expectedPages = Array.isArray(body.pages) ? body.pages : [];
+  if (expectedPages.length !== pages.length) {
+    issues.push("Số trang trong manifest không khớp với số trang trong D1");
+  }
+  const expectedByName = new Map(expectedPages.map((page) => [page.chapterId + ":" + page.originalName, page]));
+  for (const page of pages) {
+    const label = page.original_name;
+    const expected = expectedByName.get(page.chapter_id + ":" + page.original_name);
+    if (!expected) {
+      issues.push(label + ": không có trong manifest kiểm tra");
+      continue;
+    }
+    await checkObject(page.original_key, expected.originalSha256, label + " (gốc)");
+    await checkObject(page.webp_key, expected.webpSha256, label + " (WebP)");
+  }
+
+  return json({
+    ok: issues.length === 0 && expectedPages.length === pages.length,
+    comicId,
+    verifiedPages: pages.length,
+    expectedPages: expectedPages.length,
+    issues,
+  });
 }
 
 async function handleMedia(request, env, url) {
