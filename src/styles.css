@@ -275,8 +275,8 @@ a {
 }
 
 .hero-description {
-  max-width: 430px;
-  margin: 25px 0 22px;
+  max-width: 760px;
+  margin: 25px auto 22px;
   color: #b6b1a9;
   font-size: 13px;
   line-height: 1.9;
