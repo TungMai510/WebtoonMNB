@@ -341,6 +341,9 @@ async function handleApi(request, env, url) {
     const displayName = session
       ? "Tác giả Bánh"
       : validText(body.displayName, "Biệt danh", { required: true, max: 40 });
+    if (!session && displayName.toLocaleLowerCase("vi") === "tác giả bánh") {
+      throw new HttpError(400, "Tên hiển thị này dành riêng cho quản trị viên.");
+    }
     const content = validText(body.content, "Nội dung bình luận", { required: true, max: 1000 });
     const ipHash = await sha256(request.headers.get("CF-Connecting-IP") || "unknown");
     const now = Math.floor(Date.now() / 1000);
