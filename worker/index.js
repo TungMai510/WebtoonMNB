@@ -327,7 +327,7 @@ async function handleApi(request, env, url) {
 
     if (request.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT id, parent_id, display_name, content, created_at, is_pinned FROM chapter_comments WHERE chapter_id = ? ORDER BY is_pinned DESC, created_at ASC LIMIT 200"
+        "SELECT id, parent_id, display_name, content, created_at, is_pinned FROM chapter_comments WHERE chapter_id = ? ORDER BY is_pinned DESC, created_at ASC, rowid ASC LIMIT 200"
       ).bind(chapterId).all();
       const session = await sessionFor(request, env);
       return json({
