@@ -36,6 +36,7 @@ const excerpt = [
 
 const fallbackComic: Comic = {
   id: 'local-luan-gioi',
+  type: 'comic',
   title: 'Luân Giới: Mặt Nạ Bạc',
   description: excerpt,
   status: 'published',
