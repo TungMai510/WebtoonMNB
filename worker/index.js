@@ -302,6 +302,51 @@ async function handleApi(request, env, url) {
     return json(publicComic(await getComic(env, comicId)), 201);
   }
 
+  const commentsMatch = path.match(/^\/api\/comics\/([^/]+)\/chapters\/([^/]+)\/comments$/);
+  if (commentsMatch && ["GET", "POST"].includes(request.method)) {
+    const comicId = decodeURIComponent(commentsMatch[1]);
+    const chapterId = decodeURIComponent(commentsMatch[2]);
+    const comic = await getComic(env, comicId);
+    const chapter = await getChapter(env, comicId, chapterId);
+    if (!comic || comic.status !== "published" || !chapter) throw new HttpError(404, "Không tìm thấy chương.");
+
+    if (request.method === "GET") {
+      const { results } = await env.DB.prepare(
+        "SELECT id, display_name, content, created_at FROM chapter_comments WHERE chapter_id = ? ORDER BY created_at ASC LIMIT 100"
+      ).bind(chapterId).all();
+      const session = await sessionFor(request, env);
+      return json({
+        comments: results.map((row) => ({ id: row.id, displayName: row.display_name, content: row.content, createdAt: row.created_at })),
+        canModerate: Boolean(session),
+      });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const displayName = validText(body.displayName, "Biệt danh", { required: true, max: 40 });
+    const content = validText(body.content, "Nội dung bình luận", { required: true, max: 1000 });
+    const ipHash = await sha256(request.headers.get("CF-Connecting-IP") || "unknown");
+    const now = Math.floor(Date.now() / 1000);
+    const rate = await env.DB.prepare(
+      "INSERT INTO comment_rate_limits (ip_hash, window_started_at, attempts) VALUES (?, ?, 1) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at = CASE WHEN ? - window_started_at > 600 THEN ? ELSE window_started_at END, attempts = CASE WHEN ? - window_started_at > 600 THEN 1 ELSE attempts + 1 END RETURNING attempts"
+    ).bind(ipHash, now, now, now, now).first();
+    if (rate.attempts > 5) throw new HttpError(429, "Bạn đã gửi quá nhiều bình luận. Hãy thử lại sau 10 phút.");
+
+    const commentId = id();
+    const createdAt = nowIso();
+    await env.DB.prepare(
+      "INSERT INTO chapter_comments (id, chapter_id, display_name, content, created_at) VALUES (?, ?, ?, ?, ?)"
+    ).bind(commentId, chapterId, displayName, content, createdAt).run();
+    return json({ id: commentId, displayName, content, createdAt }, 201);
+  }
+
+  const adminCommentMatch = path.match(/^\/api\/admin\/comments\/([^/]+)$/);
+  if (adminCommentMatch && request.method === "DELETE") {
+    await requireAdmin(request, env);
+    const result = await env.DB.prepare("DELETE FROM chapter_comments WHERE id = ?").bind(decodeURIComponent(adminCommentMatch[1])).run();
+    if (!result.meta?.changes) throw new HttpError(404, "Không tìm thấy bình luận.");
+    return new Response(null, { status: 204 });
+  }
+
   const verifyMatch = path.match(/^\/api\/admin\/comics\/([^/]+)\/verify$/);
   if (verifyMatch && request.method === "POST") {
     return handleMigrationVerification(request, env, decodeURIComponent(verifyMatch[1]));
