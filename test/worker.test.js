@@ -424,11 +424,19 @@ test("readers can comment on published chapters and admins can moderate comments
   assert.equal(comment.displayName, "Độc giả");
   assert.equal(comment.content, "Chương này rất cuốn!");
 
+  const replyResponse = await request(env, path, {
+    method: "POST", body: { displayName: "Người phản biện", content: "Mình có góc nhìn khác.", parentId: comment.id },
+  });
+  assert.equal(replyResponse.status, 201);
+  const reply = await replyResponse.json();
+  assert.equal(reply.parentId, comment.id);
+
   const listed = await request(env, path);
   assert.equal(listed.status, 200);
   const payload = await listed.json();
-  assert.equal(payload.comments.length, 1);
+  assert.equal(payload.comments.length, 2);
   assert.equal(payload.comments[0].id, comment.id);
+  assert.equal(payload.comments[1].parentId, comment.id);
   assert.equal(payload.canModerate, false);
   const adminListed = await request(env, path, { token });
   assert.equal((await adminListed.json()).canModerate, true);
