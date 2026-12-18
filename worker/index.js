@@ -38,8 +38,8 @@ function sanitizeRichHtml(value) {
   if (typeof value !== "string") throw new HttpError(400, "Nội dung chương phải là văn bản.");
   if (value.length > 200000) throw new HttpError(400, "Nội dung chương vượt quá 200.000 ký tự.");
   return value
-    .replace(/<(script|style|iframe|object|svg|math)[^>]*>[\s\\S]*?<\/\\1\s*>/gi, "")
-    .replace(/<!--([\s\\S]*?)-->/g, "")
+    .replace(/<(script|style|iframe|object|svg|math)[^>]*>[^]*?<\/\1\s*>/gi, "")
+    .replace(/<!--[^]*?-->/g, "")
     .replace(/<\/?([a-z0-9-]+)(?:\s[^>]*)?>/gi, (tag, name) => {
       const allowed = new Set(["p", "h2", "h3", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "br", "hr"]);
       const lower = name.toLowerCase();
@@ -47,7 +47,6 @@ function sanitizeRichHtml(value) {
       return tag.startsWith("</") ? `</${lower}>` : `<${lower}>`;
     });
 }
-
 function validText(value, label, { required = false, max = 10000 } = {}) {
   if (typeof value !== "string") throw new HttpError(400, label + " phải là văn bản.");
   const result = value.trim();
