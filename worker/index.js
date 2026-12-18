@@ -23,7 +23,7 @@ async function sha256Bytes(value) {
 }
 
 function corsHeaders(origin, env) {
-  const allowed = new Set([env.ALLOWED_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"].filter(Boolean));
+  const allowed = new Set([env.ALLOWED_ORIGIN, "https://webtoonmnb-preview.pages.dev", "http://localhost:5173", "http://127.0.0.1:5173"].filter(Boolean));
   if (!origin || !allowed.has(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
