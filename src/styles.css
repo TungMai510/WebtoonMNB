@@ -1745,6 +1745,7 @@ a {
 .chapter-comment-meta time { color: #858078; font-size: 9px; }
 .chapter-comment-delete { margin-left: auto; padding: 4px 7px; border: 1px solid rgb(183 91 83 / 35%); background: transparent; color: #d88e84; font-size: 9px; }
 .chapter-comment > p { margin: 10px 0 0; color: #c9c3ba; font-size: 11px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chapter-comment-admin-note { margin: 0; color: var(--gold-light); font-size: 10px; }
 .chapter-comment-error { margin: 14px 0 0; color: #e3958b; font-size: 10px; }
 @media (max-width: 600px) {
   .chapter-comments { width: calc(100% - 28px); padding: 19px 15px; }
