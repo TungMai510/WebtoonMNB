@@ -2,7 +2,7 @@ name: Deploy WebtoonMNB
 
 on:
   push:
-    branches: [main, 'refactor/cloudflare-personal-publishing']
+    branches: [main, 'refactor/cloudflare-personal-publishing', 'feat/admin-comment-pinning']
   workflow_dispatch:
 
 permissions:
