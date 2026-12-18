@@ -38,15 +38,14 @@ function sanitizeRichHtml(value) {
   if (typeof value !== "string") throw new HttpError(400, "Nội dung chương phải là văn bản.");
   if (value.length > 200000) throw new HttpError(400, "Nội dung chương vượt quá 200.000 ký tự.");
   return value
-    .replace(/<(script|style|iframe|object|svg|math)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "")
-    .replace(/<!--([\\s\\S]*?)-->/g, "")
-    .replace(/<\\/?([a-z0-9-]+)(?:\\s[^>]*)?>/gi, (tag, name) => {
+    .replace(/<(script|style|iframe|object|svg|math)[^>]*>[\s\\S]*?<\/\\1\s*>/gi, "")
+    .replace(/<!--([\s\\S]*?)-->/g, "")
+    .replace(/<\/?([a-z0-9-]+)(?:\s[^>]*)?>/gi, (tag, name) => {
       const allowed = new Set(["p", "h2", "h3", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "br", "hr"]);
       const lower = name.toLowerCase();
       if (!allowed.has(lower)) return "";
       return tag.startsWith("</") ? `</${lower}>` : `<${lower}>`;
-    })
-    .replace(/<[^>]*>/g, "");
+    });
 }
 
 function validText(value, label, { required = false, max = 10000 } = {}) {
@@ -161,7 +160,7 @@ function constantTimeEqual(left, right) {
 }
 
 function safeFileName(name) {
-  return (name || "image").split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 180) || "image";
+  return (name || "image").split(/[\/]/).pop().replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 180) || "image";
 }
 
 async function validateImage(file, expectedType = null) {
@@ -304,8 +303,8 @@ async function handleApi(request, env, url) {
       const type = body.type ?? comic.type ?? "comic";
       if (!["comic", "novel"].includes(type)) throw new HttpError(400, "Loại truyện không hợp lệ.");
       if (!["draft", "published"].includes(status)) throw new HttpError(400, "Trạng thái truyện không hợp lệ.");
-      await env.DB.prepare("UPDATE comics SET title=?, description=?, status=?, updated_at=? WHERE id=?")
-        .bind(title, description, status, nowIso(), comicId).run();
+      await env.DB.prepare("UPDATE comics SET title=?, description=?, status=?, type=?, updated_at=? WHERE id=?")
+        .bind(title, description, status, type, nowIso(), comicId).run();
       return json(publicComic(await getComic(env, comicId), await getChapters(env, comicId, origin)));
     }
     if (request.method === "DELETE") {
