@@ -1,0 +1,346 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import worker from "../worker/index.js";
+
+const ORIGIN = "https://tungmai510.github.io";
+const PREVIEW_ORIGIN = "https://webtoonmnb-preview.pages.dev";
+const API = "https://webtoonmnb-api.example.workers.dev";
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+const WEBP = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00,
+  0x57, 0x45, 0x42, 0x50,
+]);
+
+function createEnvironment() {
+  const database = new DatabaseSync(":memory:");
+  database.exec(readFileSync(new URL("../cloudflare/migrations/0001_initial.sql", import.meta.url), "utf8"));
+
+  const DB = {
+    prepare(sql) {
+      let values = [];
+      const statement = {
+        bind(...args) {
+          values = args;
+          return statement;
+        },
+        first() {
+          return database.prepare(sql).get(...values) ?? null;
+        },
+        all() {
+          return { results: database.prepare(sql).all(...values) };
+        },
+        run() {
+          return database.prepare(sql).run(...values);
+        },
+      };
+      return statement;
+    },
+    async batch(statements) {
+      database.exec("BEGIN");
+      try {
+        const results = statements.map((statement) => statement.run());
+        database.exec("COMMIT");
+        return results;
+      } catch (cause) {
+        database.exec("ROLLBACK");
+        throw cause;
+      }
+    },
+  };
+
+  const objects = new Map();
+  const MEDIA = {
+    async put(key, value, options = {}) {
+      const bytes = await new Response(value).arrayBuffer();
+      objects.set(key, {
+        bytes,
+        contentType: options.httpMetadata?.contentType || "application/octet-stream",
+        customMetadata: options.customMetadata || {},
+      });
+    },
+    async head(key) {
+      const item = objects.get(key);
+      return item ? { size: item.bytes.byteLength, customMetadata: item.customMetadata } : null;
+    },
+    async get(key) {
+      const item = objects.get(key);
+      if (!item) return null;
+      return {
+        body: new Blob([item.bytes]).stream(),
+        httpEtag: '"test-etag"',
+        writeHttpMetadata(headers) {
+          headers.set("Content-Type", item.contentType);
+        },
+      };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+  };
+
+  return {
+    env: {
+      DB,
+      MEDIA,
+      ALLOWED_ORIGIN: ORIGIN,
+      ADMIN_EMAIL: "owner@example.test",
+      ADMIN_PASSWORD: "test-password-long-enough-123",
+    },
+    objects,
+    database,
+    close() {
+      database.close();
+    },
+  };
+}
+
+async function request(env, path, { method = "GET", body, token, origin = ORIGIN } = {}) {
+  const headers = {};
+  if (origin) headers.Origin = origin;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+  const response = await worker.fetch(
+    new Request(API + path, {
+      method,
+      headers,
+      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+    }),
+    env,
+  );
+  return response;
+}
+
+async function login(env) {
+  const response = await request(env, "/api/auth/login", {
+    method: "POST",
+    body: { email: "owner@example.test", password: "test-password-long-enough-123" },
+  });
+  assert.equal(response.status, 200);
+  return (await response.json()).token;
+}
+
+async function createComic(env, token, status = "published") {
+  const response = await request(env, "/api/comics", {
+    method: "POST",
+    token,
+    body: { title: "Luân Giới", description: "Giới thiệu truyện", status },
+  });
+  assert.equal(response.status, 201);
+  return response.json();
+}
+
+test("health endpoint and CORS allow only configured site origins", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+
+  const health = await request(fixture.env, "/api/health");
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: "ok", mediaStorage: "r2", database: "d1" });
+  assert.equal(health.headers.get("Access-Control-Allow-Origin"), ORIGIN);
+
+  const previewHealth = await request(fixture.env, "/api/health", { origin: PREVIEW_ORIGIN });
+  assert.equal(previewHealth.status, 200);
+  assert.equal(previewHealth.headers.get("Access-Control-Allow-Origin"), PREVIEW_ORIGIN);
+
+  const rejected = await request(fixture.env, "/api/health", { origin: "https://attacker.example" });
+  assert.equal(rejected.status, 403);
+});
+
+test("public catalog hides drafts and all mutations require an admin session", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+
+  const unauthorized = await request(fixture.env, "/api/comics", {
+    method: "POST",
+    body: { title: "Không được phép" },
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const token = await login(fixture.env);
+  const draft = await createComic(fixture.env, token, "draft");
+  assert.deepEqual(await (await request(fixture.env, "/api/comics")).json(), []);
+  const adminCatalog = await request(fixture.env, "/api/comics", { token });
+  assert.equal((await adminCatalog.json()).length, 1);
+
+  const published = await request(fixture.env, `/api/comics/${draft.id}`, {
+    method: "PATCH",
+    token,
+    body: { title: draft.title, description: draft.description, status: "published" },
+  });
+  assert.equal(published.status, 200);
+  assert.equal((await (await request(fixture.env, "/api/comics")).json()).length, 1);
+
+  const logout = await request(fixture.env, "/api/auth/logout", { method: "POST", token });
+  assert.equal(logout.status, 204);
+  const afterLogout = await request(fixture.env, "/api/comics", {
+    method: "POST",
+    token,
+    body: { title: "No longer authorized" },
+  });
+  assert.equal(afterLogout.status, 401);
+});
+
+test("migration verification skips an absent cover and rejects an incomplete cover pair", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, database } = fixture;
+  const token = await login(env);
+  const comic = await createComic(env, token);
+
+  const withoutCover = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    token,
+    body: { pages: [] },
+  });
+  assert.equal(withoutCover.status, 200);
+  assert.deepEqual(await withoutCover.json(), {
+    ok: true,
+    comicId: comic.id,
+    verifiedPages: 0,
+    expectedPages: 0,
+    issues: [],
+  });
+
+  database.prepare(
+    "UPDATE comics SET cover_original_key = ?, cover_webp_key = NULL WHERE id = ?"
+  ).run("originals/covers/incomplete.png", comic.id);
+
+  const incompleteCover = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    token,
+    body: { pages: [] },
+  });
+  assert.equal(incompleteCover.status, 200);
+  const result = await incompleteCover.json();
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.issues, [
+    "Ảnh bìa: dữ liệu lưu trữ không đầy đủ trong D1",
+  ]);
+});
+
+test("admin can upload a cover and chapter pages, read WebP, reorder and delete", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, objects } = fixture;
+  const token = await login(env);
+  const comic = await createComic(env, token);
+
+  const cover = new FormData();
+  cover.append("cover", new File([PNG], "cover.png", { type: "image/png" }));
+  cover.append("coverWebp", new File([WEBP], "cover.webp", { type: "image/webp" }));
+  const coverResponse = await request(env, `/api/comics/${comic.id}/cover`, {
+    method: "POST", token, body: cover,
+  });
+  assert.equal(coverResponse.status, 200);
+  const savedComic = await coverResponse.json();
+  assert.equal(savedComic.coverStorageKey, null);
+  assert.match(savedComic.coverUrl, /\/media\/webp\/covers\//);
+
+  const chapterResponse = await request(env, `/api/comics/${comic.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương 1", description: "Mở đầu" },
+  });
+  assert.equal(chapterResponse.status, 201);
+  const chapter = await chapterResponse.json();
+
+  const pagesForm = new FormData();
+  for (const name of ["trang1.png", "trang2.png"]) {
+    pagesForm.append("images", new File([PNG], name, { type: "image/png" }));
+    pagesForm.append("imagesWebp", new File([WEBP], name.replace(".png", ".webp"), { type: "image/webp" }));
+  }
+  const upload = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}/pages`, {
+    method: "POST", token, body: pagesForm,
+  });
+  assert.equal(upload.status, 201);
+  const pages = await upload.json();
+  assert.equal(pages.length, 2);
+  assert.deepEqual(pages.map((page) => page.order), [0, 1]);
+  assert.ok(pages.every((page) => page.storageKey === null && page.url.includes("/media/webp/pages/")));
+
+  const webpKey = [...objects.keys()].find((key) => key.startsWith("webp/pages/"));
+  const originalKey = [...objects.keys()].find((key) => key.startsWith("originals/pages/"));
+  assert.ok(webpKey);
+  assert.ok(originalKey);
+
+  const checksum = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const unauthorizedVerification = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    body: {},
+  });
+  assert.equal(unauthorizedVerification.status, 401);
+  const verification = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    token,
+    body: {
+      cover: { originalSha256: checksum(PNG), webpSha256: checksum(WEBP) },
+      pages: ["trang1.png", "trang2.png"].map((originalName) => ({
+        chapterId: chapter.id,
+        originalName,
+        originalSha256: checksum(PNG),
+        webpSha256: checksum(WEBP),
+      })),
+    },
+  });
+  assert.equal(verification.status, 200);
+  const verificationResult = await verification.json();
+  assert.equal(verificationResult.ok, true);
+  assert.equal(verificationResult.verifiedPages, 2);
+  assert.deepEqual(verificationResult.issues, []);
+
+  const served = await worker.fetch(new Request(API + "/media/" + webpKey), env);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get("Content-Type"), "image/webp");
+  const hiddenOriginal = await worker.fetch(new Request(API + "/media/" + originalKey), env);
+  assert.equal(hiddenOriginal.status, 404);
+
+  const reordered = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}/pages/${pages[0].id}`, {
+    method: "PATCH", token, body: { order: 1 },
+  });
+  assert.equal(reordered.status, 200);
+  assert.deepEqual((await reordered.json()).map((page) => page.id), [pages[1].id, pages[0].id]);
+
+  const publicChapter = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}`);
+  assert.equal(publicChapter.status, 200);
+  assert.equal((await publicChapter.json()).pages.length, 2);
+
+  const deletion = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}/pages/${pages[0].id}`, {
+    method: "DELETE", token,
+  });
+  assert.equal(deletion.status, 204);
+  const remaining = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}`);
+  assert.equal((await remaining.json()).pages.length, 1);
+});
+
+test("uploads reject missing or invalid WebP derivatives without leaving original objects", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, objects } = fixture;
+  const token = await login(env);
+  const comic = await createComic(env, token);
+  const chapterResponse = await request(env, `/api/comics/${comic.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương 1" },
+  });
+  const chapter = await chapterResponse.json();
+
+  const missing = new FormData();
+  missing.append("images", new File([PNG], "page.png", { type: "image/png" }));
+  const missingResponse = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}/pages`, {
+    method: "POST", token, body: missing,
+  });
+  assert.equal(missingResponse.status, 400);
+  assert.equal(objects.size, 0);
+
+  const invalid = new FormData();
+  invalid.append("images", new File([PNG], "page.png", { type: "image/png" }));
+  invalid.append("imagesWebp", new File(["not-webp"], "page.webp", { type: "image/webp" }));
+  const invalidResponse = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}/pages`, {
+    method: "POST", token, body: invalid,
+  });
+  assert.equal(invalidResponse.status, 415);
+  assert.equal(objects.size, 0);
+});

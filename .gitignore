@@ -5,3 +5,5 @@ dist/
 .env
 .data/
 data/
+.dev.vars
+.wrangler/

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiRequest } from './api';
+import { apiRequest, usesCloudflareApi } from './api';
+import { createWebpDerivative } from './image-optimization';
 import type { Comic, ComicChapter, ComicPage } from './types';
 
 function pathForComic(comicId: string) {
@@ -197,6 +198,9 @@ export default function Studio({ onClose }: { onClose: () => void }) {
     await performAction(async () => {
       const form = new FormData();
       form.append('cover', file);
+      if (usesCloudflareApi) {
+        form.append('coverWebp', await createWebpDerivative(file, 1600, 0.88));
+      }
       await apiRequest(`${pathForComic(selectedComic.id)}/cover`, {
         method: 'POST',
         body: form,
@@ -208,15 +212,43 @@ export default function Studio({ onClose }: { onClose: () => void }) {
   async function uploadPages(files: FileList | null) {
     if (!selectedComic || !selectedChapter || !files?.length) return;
     await performAction(async () => {
-      const form = new FormData();
       const orderedFiles = Array.from(files).sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
       );
-      orderedFiles.forEach((file) => form.append('images', file));
-      await apiRequest(
-        `${pathForChapter(selectedComic.id, selectedChapter.id)}/pages`,
-        { method: 'POST', body: form },
-      );
+      const maxBatchBytes = usesCloudflareApi ? 70 * 1024 * 1024 : 350 * 1024 * 1024;
+      const maxBatchFiles = usesCloudflareApi ? 20 : 80;
+      let form = new FormData();
+      let batchBytes = 0;
+      let batchFiles = 0;
+
+      const uploadBatch = async () => {
+        if (!batchFiles) return;
+        await apiRequest(
+          `${pathForChapter(selectedComic.id, selectedChapter.id)}/pages`,
+          { method: 'POST', body: form },
+        );
+        form = new FormData();
+        batchBytes = 0;
+        batchFiles = 0;
+      };
+
+      for (const file of orderedFiles) {
+        const webp = usesCloudflareApi
+          ? await createWebpDerivative(file, 2400, 0.88)
+          : null;
+        const fileBytes = file.size + (webp?.size ?? 0);
+        if (batchFiles && (batchFiles >= maxBatchFiles || batchBytes + fileBytes > maxBatchBytes)) {
+          await uploadBatch();
+        }
+        if (fileBytes > maxBatchBytes) {
+          throw new Error(`Ảnh "${file.name}" vượt quá giới hạn tải lên của máy chủ.`);
+        }
+        form.append('images', file);
+        if (webp) form.append('imagesWebp', webp);
+        batchBytes += fileBytes;
+        batchFiles += 1;
+      }
+      await uploadBatch();
       await loadComics(selectedComic.id);
       setSelectedChapterId(selectedChapter.id);
     }, 'Đã tải và sắp xếp ảnh chương.');

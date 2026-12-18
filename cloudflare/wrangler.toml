@@ -1,0 +1,21 @@
+name = "webtoonmnb-api"
+main = "worker/index.js"
+compatibility_date = "2026-12-18"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "webtoonmnb"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "cloudflare/migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "webtoonmnb-media"
+
+[vars]
+ALLOWED_ORIGIN = "https://tungmai510.github.io"
+SESSION_TTL_SECONDS = "28800"
