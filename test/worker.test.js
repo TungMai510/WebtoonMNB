@@ -92,6 +92,7 @@ function createEnvironment() {
       ADMIN_PASSWORD: "test-password-long-enough-123",
     },
     objects,
+    database,
     close() {
       database.close();
     },
@@ -178,6 +179,44 @@ test("public catalog hides drafts and all mutations require an admin session", a
     body: { title: "No longer authorized" },
   });
   assert.equal(afterLogout.status, 401);
+});
+
+test("migration verification skips an absent cover and rejects an incomplete cover pair", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, database } = fixture;
+  const token = await login(env);
+  const comic = await createComic(env, token);
+
+  const withoutCover = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    token,
+    body: { pages: [] },
+  });
+  assert.equal(withoutCover.status, 200);
+  assert.deepEqual(await withoutCover.json(), {
+    ok: true,
+    comicId: comic.id,
+    verifiedPages: 0,
+    expectedPages: 0,
+    issues: [],
+  });
+
+  database.prepare(
+    "UPDATE comics SET cover_original_key = ?, cover_webp_key = NULL WHERE id = ?"
+  ).run("originals/covers/incomplete.png", comic.id);
+
+  const incompleteCover = await request(env, `/api/admin/comics/${comic.id}/verify`, {
+    method: "POST",
+    token,
+    body: { pages: [] },
+  });
+  assert.equal(incompleteCover.status, 200);
+  const result = await incompleteCover.json();
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.issues, [
+    "Ảnh bìa: dữ liệu lưu trữ không đầy đủ trong D1",
+  ]);
 });
 
 test("admin can upload a cover and chapter pages, read WebP, reorder and delete", async (t) => {

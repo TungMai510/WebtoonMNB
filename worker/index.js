@@ -475,8 +475,14 @@ async function handleMigrationVerification(request, env, comicId) {
     }
   };
 
-  await checkObject(comic.cover_original_key, body.cover?.originalSha256, "Ảnh bìa gốc");
-  await checkObject(comic.cover_webp_key, body.cover?.webpSha256, "Ảnh bìa WebP");
+  const hasOriginalCover = Boolean(comic.cover_original_key);
+  const hasWebpCover = Boolean(comic.cover_webp_key);
+  if (hasOriginalCover !== hasWebpCover) {
+    issues.push("Ảnh bìa: dữ liệu lưu trữ không đầy đủ trong D1");
+  } else if (hasOriginalCover && hasWebpCover) {
+    await checkObject(comic.cover_original_key, body.cover?.originalSha256, "Ảnh bìa gốc");
+    await checkObject(comic.cover_webp_key, body.cover?.webpSha256, "Ảnh bìa WebP");
+  }
 
   const { results: pages } = await env.DB.prepare(
     "SELECT pages.id, pages.chapter_id, pages.original_name, pages.original_key, pages.webp_key FROM pages JOIN chapters ON pages.chapter_id = chapters.id WHERE chapters.comic_id = ? ORDER BY chapters.sort_order, pages.sort_order"
