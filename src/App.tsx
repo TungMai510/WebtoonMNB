@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api';
 import Studio from './Studio';
 import ChapterComments from './ChapterComments';
+import RecentComments from './RecentComments';
 import type { Comic, ComicPage } from './types';
 
 const pageFiles = import.meta.glob('/Chương 1/MNB_c1_t*.png', {
@@ -453,6 +454,18 @@ function App() {
             <p className="reader-empty">Chưa có chương. Hãy thêm chương trong Studio.</p>
           )}
         </div>
+
+        {apiAvailable && (
+          <RecentComments
+            onOpen={(comicId, chapterId) => {
+              setSelectedComicId(comicId);
+              setSelectedChapterId(chapterId);
+              setIsReading(true);
+              setCurrentPage(0);
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        )}
 
         <div className="about-strip">
           <span className="about-symbol" aria-hidden="true">輪</span>
