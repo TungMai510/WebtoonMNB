@@ -33,3 +33,10 @@ export interface Comic {
   updatedAt: string;
   chapters: ComicChapter[];
 }
+
+export interface ChapterComment {
+  id: string;
+  displayName: string;
+  content: string;
+  createdAt: string;
+}
