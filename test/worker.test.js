@@ -367,7 +367,7 @@ test("novel chapters save sanitized rich text and remain readable publicly", asy
     body: {
       title: "Chương 1",
       description: "Mở đầu",
-      contentHtml: '<h2>Khởi đầu</h2><p><strong>Xin chào</strong> <em>thế giới</em>.</p><blockquote onclick="alert(1)">Một trích dẫn</blockquote><script>alert(2)</script><img src=x onerror=alert(3)>',
+      contentHtml: '<h2>Khởi đầu</h2><p><strong>Xin chào</strong> <em>thế giới</em> <font color="#ff0000">màu đỏ</font> <span style="background-color: rgb(20, 30, 40); color: #ffffff">được tô nền</span>.</p><blockquote onclick="alert(1)">Một trích dẫn</blockquote><script>alert(2)</script><img src=x onerror=alert(3)>',
     },
   });
   assert.equal(chapterResponse.status, 201);
@@ -375,6 +375,9 @@ test("novel chapters save sanitized rich text and remain readable publicly", asy
   assert.match(chapter.contentHtml, /<h2>Khởi đầu<\/h2>/);
   assert.match(chapter.contentHtml, /<strong>Xin chào<\/strong>/);
   assert.match(chapter.contentHtml, /<em>thế giới<\/em>/);
+  assert.match(chapter.contentHtml, /<font color="#ff0000">màu đỏ<\/font>/);
+  assert.match(chapter.contentHtml, /background-color:rgb\(20, 30, 40\)/);
+  assert.match(chapter.contentHtml, /color:#ffffff/);
   assert.match(chapter.contentHtml, /<blockquote> Một trích dẫn|<blockquote>Một trích dẫn/);
   assert.doesNotMatch(chapter.contentHtml, /script|onclick|onerror|<img/i);
 
