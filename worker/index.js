@@ -302,6 +302,17 @@ async function handleApi(request, env, url) {
     return json(publicComic(await getComic(env, comicId)), 201);
   }
 
+  if (path === "/api/comments/recent" && request.method === "GET") {
+    const { results } = await env.DB.prepare(
+      "SELECT comments.id, comments.display_name, comments.content, comments.created_at, comics.id AS comic_id, comics.title AS comic_title, chapters.id AS chapter_id, chapters.title AS chapter_title FROM chapter_comments AS comments JOIN chapters ON chapters.id = comments.chapter_id JOIN comics ON comics.id = chapters.comic_id WHERE comics.status = 'published' ORDER BY comments.created_at DESC LIMIT 20"
+    ).all();
+    return json({ comments: results.map((row) => ({
+      id: row.id, displayName: row.display_name, content: row.content,
+      createdAt: row.created_at, comicId: row.comic_id, comicTitle: row.comic_title,
+      chapterId: row.chapter_id, chapterTitle: row.chapter_title,
+    })) });
+  }
+
   const commentsMatch = path.match(/^\/api\/comics\/([^/]+)\/chapters\/([^/]+)\/comments$/);
   if (commentsMatch && ["GET", "POST"].includes(request.method)) {
     const comicId = decodeURIComponent(commentsMatch[1]);
