@@ -333,6 +333,19 @@ function App() {
         </p>
       )}
 
+      {apiAvailable && (
+        <RecentComments
+          comics={availableComics.filter((comic) => comic.status === 'published')}
+          onOpen={(comicId, chapterId) => {
+            setSelectedComicId(comicId);
+            setSelectedChapterId(chapterId);
+            setIsReading(true);
+            setCurrentPage(0);
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
+
       <section className="hero" id="trang-chu">
         <div className="hero-aura" aria-hidden="true" />
         <div className="hero-content">
@@ -454,19 +467,6 @@ function App() {
             <p className="reader-empty">Chưa có chương. Hãy thêm chương trong Studio.</p>
           )}
         </div>
-
-        {apiAvailable && (
-          <RecentComments
-            comics={availableComics.filter((comic) => comic.status === 'published')}
-            onOpen={(comicId, chapterId) => {
-              setSelectedComicId(comicId);
-              setSelectedChapterId(chapterId);
-              setIsReading(true);
-              setCurrentPage(0);
-              window.scrollTo({ top: 0 });
-            }}
-          />
-        )}
 
         <div className="about-strip">
           <span className="about-symbol" aria-hidden="true">輪</span>
