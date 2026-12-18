@@ -1633,7 +1633,7 @@ a {
 .novel-content h2 {
   margin: 1.7em 0 .7em;
   color: #f0dfc2;
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Times New Roman', Georgia, serif;
   font-size: 1.8em;
   line-height: 1.2;
 }
@@ -1641,7 +1641,7 @@ a {
 .novel-content h3 {
   margin: 1.5em 0 .6em;
   color: #e3cfad;
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Times New Roman', Georgia, serif;
   font-size: 1.4em;
 }
 .rich-editor-surface p,
