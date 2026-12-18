@@ -64,6 +64,28 @@ export default function RichTextEditor({ value, onChange, disabled = false }: Pr
           title="Danh sách đánh số"
           type="button"
         >1. List</button>
+        <label className="rich-editor-color-control" title="Màu chữ">
+          <span>Màu chữ</span>
+          <input
+            aria-label="Chọn màu chữ"
+            disabled={disabled}
+            onChange={(event) => run('foreColor', event.target.value)}
+            onMouseDown={(event) => event.preventDefault()}
+            type="color"
+            defaultValue="#ffffff"
+          />
+        </label>
+        <label className="rich-editor-color-control" title="Màu nền chữ">
+          <span>Nền chữ</span>
+          <input
+            aria-label="Chọn màu nền chữ"
+            disabled={disabled}
+            onChange={(event) => run('hiliteColor', event.target.value)}
+            onMouseDown={(event) => event.preventDefault()}
+            type="color"
+            defaultValue="#4b5563"
+          />
+        </label>
       </div>
       <div
         aria-label="Nội dung chương"
@@ -75,7 +97,7 @@ export default function RichTextEditor({ value, onChange, disabled = false }: Pr
         suppressContentEditableWarning
         aria-multiline="true"
       />
-      <p className="rich-editor-help">Có thể định dạng tiêu đề, đoạn văn, căn lề, in đậm, in nghiêng, trích dẫn và danh sách.</p>
+      <p className="rich-editor-help">Có thể định dạng tiêu đề, đoạn văn, căn lề, in đậm, in nghiêng, trích dẫn, danh sách, màu chữ và màu nền chữ.</p>
     </div>
   );
 }
