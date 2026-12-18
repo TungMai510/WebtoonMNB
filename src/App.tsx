@@ -333,19 +333,6 @@ function App() {
         </p>
       )}
 
-      {apiAvailable && (
-        <RecentComments
-          comics={availableComics.filter((comic) => comic.status === 'published')}
-          onOpen={(comicId, chapterId) => {
-            setSelectedComicId(comicId);
-            setSelectedChapterId(chapterId);
-            setIsReading(true);
-            setCurrentPage(0);
-            window.scrollTo({ top: 0 });
-          }}
-        />
-      )}
-
       <section className="hero" id="trang-chu">
         <div className="hero-aura" aria-hidden="true" />
         <div className="hero-content">
@@ -479,6 +466,19 @@ function App() {
           </button>
         </div>
       </section>
+
+      {apiAvailable && (
+        <RecentComments
+          comics={availableComics.filter((comic) => comic.status === 'published')}
+          onOpen={(comicId, chapterId) => {
+            setSelectedComicId(comicId);
+            setSelectedChapterId(chapterId);
+            setIsReading(true);
+            setCurrentPage(0);
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
 
       <footer className="site-footer">
         <span>WEBTOON STUDIO</span>
