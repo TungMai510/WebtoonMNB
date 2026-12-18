@@ -541,7 +541,7 @@ test("homepage recent comments include published comic and chapter names and hid
 test("admins can pin one root comment per chapter and pinned comments appear first", async (t) => {
   const fixture = createEnvironment();
   t.after(() => fixture.close());
-  const { env } = fixture;
+  const { env, database } = fixture;
   const token = await login(env);
   const comic = await createComic(env, token, "published");
   const chapterResponse = await request(env, `/api/comics/${comic.id}/chapters`, {
@@ -583,6 +583,10 @@ test("admins can pin one root comment per chapter and pinned comments appear fir
     method: "PATCH", token, body: { isPinned: true },
   });
   assert.equal(pinnedSecond.status, 200);
+  assert.throws(
+    () => database.prepare("UPDATE chapter_comments SET is_pinned = 1 WHERE id = ?").run(first.id),
+    /UNIQUE constraint failed/,
+  );
 
   const chapterList = await (await request(env, path)).json();
   assert.equal(chapterList.comments[0].id, second.id);
