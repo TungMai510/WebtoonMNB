@@ -21,6 +21,7 @@ function createEnvironment() {
   const database = new DatabaseSync(":memory:");
   database.exec(readFileSync(new URL("../cloudflare/migrations/0001_initial.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0002_novel_content.sql", import.meta.url), "utf8"));
+  database.exec(readFileSync(new URL("../cloudflare/migrations/0003_chapter_comments.sql", import.meta.url), "utf8"));
 
   const DB = {
     prepare(sql) {
@@ -395,4 +396,72 @@ test("novel chapters save sanitized rich text and remain readable publicly", asy
   assert.equal(update.status, 200);
   assert.equal((await update.json()).type, "comic");
   assert.equal(database.prepare("SELECT type FROM comics WHERE id = ?").get(comic.id).type, "comic");
+});
+
+
+test("readers can comment on published chapters and admins can moderate comments", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, database } = fixture;
+  const token = await login(env);
+  const comic = await createComic(env, token, "published");
+  const chapterResponse = await request(env, `/api/comics/${comic.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương thảo luận" },
+  });
+  const chapter = await chapterResponse.json();
+  const path = `/api/comics/${comic.id}/chapters/${chapter.id}/comments`;
+
+  const unauthorizedDelete = await request(env, "/api/admin/comments/not-real", { method: "DELETE" });
+  assert.equal(unauthorizedDelete.status, 401);
+  const invalid = await request(env, path, { method: "POST", body: { displayName: "   ", content: "Nội dung" } });
+  assert.equal(invalid.status, 400);
+  const tooLong = await request(env, path, { method: "POST", body: { displayName: "Độc giả", content: "x".repeat(1001) } });
+  assert.equal(tooLong.status, 400);
+
+  const created = await request(env, path, { method: "POST", body: { displayName: "Độc giả", content: "Chương này rất cuốn!" } });
+  assert.equal(created.status, 201);
+  const comment = await created.json();
+  assert.equal(comment.displayName, "Độc giả");
+  assert.equal(comment.content, "Chương này rất cuốn!");
+
+  const listed = await request(env, path);
+  assert.equal(listed.status, 200);
+  const payload = await listed.json();
+  assert.equal(payload.comments.length, 1);
+  assert.equal(payload.comments[0].id, comment.id);
+  assert.equal(payload.canModerate, false);
+  const adminListed = await request(env, path, { token });
+  assert.equal((await adminListed.json()).canModerate, true);
+
+  const deleted = await request(env, `/api/admin/comments/${comment.id}`, { method: "DELETE", token });
+  assert.equal(deleted.status, 204);
+  assert.equal((await (await request(env, path)).json()).comments.length, 0);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM chapter_comments").get().count, 0);
+});
+
+test("chapter comments are rate limited and unavailable on draft comics", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env } = fixture;
+  const token = await login(env);
+  const published = await createComic(env, token, "published");
+  const chapterResponse = await request(env, `/api/comics/${published.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương 1" },
+  });
+  const chapter = await chapterResponse.json();
+  const path = `/api/comics/${published.id}/chapters/${chapter.id}/comments`;
+  for (let index = 0; index < 5; index += 1) {
+    const response = await request(env, path, { method: "POST", body: { displayName: "Bạn đọc", content: `Bình luận ${index}` } });
+    assert.equal(response.status, 201);
+  }
+  const limited = await request(env, path, { method: "POST", body: { displayName: "Bạn đọc", content: "Bình luận thứ sáu" } });
+  assert.equal(limited.status, 429);
+
+  const draft = await createComic(env, token, "draft");
+  const draftChapterResponse = await request(env, `/api/comics/${draft.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương nháp" },
+  });
+  const draftChapter = await draftChapterResponse.json();
+  const hidden = await request(env, `/api/comics/${draft.id}/chapters/${draftChapter.id}/comments`);
+  assert.equal(hidden.status, 404);
 });
