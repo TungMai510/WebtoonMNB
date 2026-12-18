@@ -373,7 +373,9 @@ async function handleApi(request, env, url) {
     const commentId = decodeURIComponent(adminCommentMatch[1]);
     const existing = await env.DB.prepare("SELECT id FROM chapter_comments WHERE id = ?").bind(commentId).first();
     if (!existing) throw new HttpError(404, "Không tìm thấy bình luận.");
-    await env.DB.prepare("DELETE FROM chapter_comments WHERE id = ?").bind(commentId).run();
+    await env.DB.prepare(
+      "DELETE FROM chapter_comments WHERE id = ? OR parent_id = ?"
+    ).bind(commentId, commentId).run();
     return new Response(null, { status: 204 });
   }
 

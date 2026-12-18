@@ -472,9 +472,10 @@ test("readers can comment on published chapters and admins can moderate comments
   const deleted = await request(env, `/api/admin/comments/${comment.id}`, { method: "DELETE", token });
   assert.equal(deleted.status, 204);
   const remaining = await (await request(env, path)).json();
-  assert.equal(remaining.comments.length, 2);
+  assert.equal(remaining.comments.length, 1);
+  assert.equal(remaining.comments[0].id, authorPost.id);
   assert.ok(remaining.comments.every((item) => item.id !== comment.id && item.parentId !== comment.id));
-  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM chapter_comments").get().count, 2);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM chapter_comments").get().count, 1);
 });
 
 test("chapter comments are rate limited and unavailable on draft comics", async (t) => {
