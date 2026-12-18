@@ -20,6 +20,7 @@ const WEBP = new Uint8Array([
 function createEnvironment() {
   const database = new DatabaseSync(":memory:");
   database.exec(readFileSync(new URL("../cloudflare/migrations/0001_initial.sql", import.meta.url), "utf8"));
+  database.exec(readFileSync(new URL("../cloudflare/migrations/0002_novel_content.sql", import.meta.url), "utf8"));
 
   const DB = {
     prepare(sql) {
