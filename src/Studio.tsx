@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import RichTextEditor from './RichTextEditor';
 import { apiRequest, usesCloudflareApi } from './api';
 import { createWebpDerivative } from './image-optimization';
 import type { Comic, ComicChapter, ComicPage } from './types';
@@ -35,11 +36,13 @@ export default function Studio({ onClose }: { onClose: () => void }) {
   const [comics, setComics] = useState<Comic[]>([]);
   const [selectedComicId, setSelectedComicId] = useState('');
   const [selectedChapterId, setSelectedChapterId] = useState('');
+  const [comicType, setComicType] = useState<'comic' | 'novel'>('comic');
   const [comicTitle, setComicTitle] = useState('');
   const [comicDescription, setComicDescription] = useState('');
   const [comicStatus, setComicStatus] = useState<'published' | 'draft'>('draft');
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterDescription, setChapterDescription] = useState('');
+  const [chapterContentHtml, setChapterContentHtml] = useState('');
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -96,6 +99,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
   }, [loadComics]);
 
   useEffect(() => {
+    setComicType(selectedComic?.type ?? 'comic');
     setComicTitle(selectedComic?.title ?? '');
     setComicDescription(selectedComic?.description ?? '');
     setComicStatus(selectedComic?.status ?? 'draft');
@@ -104,6 +108,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     setChapterTitle(selectedChapter?.title ?? '');
     setChapterDescription(selectedChapter?.description ?? '');
+    setChapterContentHtml(selectedChapter?.contentHtml ?? '');
   }, [selectedChapter]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
@@ -154,6 +159,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
             title: comicTitle,
             description: comicDescription,
             status: comicStatus,
+            type: comicType,
           }),
         },
       );
@@ -170,7 +176,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: chapterTitle, description: chapterDescription }),
+          body: JSON.stringify({ title: chapterTitle, description: chapterDescription, contentHtml: chapterContentHtml }),
         },
       );
       await loadComics(selectedComic.id);
@@ -419,6 +425,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
                   onClick={() => {
                     setSelectedComicId('');
                     setSelectedChapterId('');
+                    setComicType('comic');
                     setComicTitle('');
                     setComicDescription('');
                     setComicStatus('draft');
@@ -444,6 +451,13 @@ export default function Studio({ onClose }: { onClose: () => void }) {
                   )}
                 </div>
                 <form className="studio-fields" onSubmit={saveComic}>
+                  <label>
+                    Loại tác phẩm
+                    <select onChange={(event) => setComicType(event.target.value as 'comic' | 'novel')} value={comicType}>
+                      <option value="comic">Truyện tranh</option>
+                      <option value="novel">Truyện chữ</option>
+                    </select>
+                  </label>
                   <label>
                     Tên truyện
                     <input
@@ -526,6 +540,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
                         setSelectedChapterId('');
                         setChapterTitle('');
                         setChapterDescription('');
+                        setChapterContentHtml('');
                       }}
                       type="button"
                     >
@@ -553,7 +568,13 @@ export default function Studio({ onClose }: { onClose: () => void }) {
                         value={chapterDescription}
                       />
                     </label>
-                    <div className="studio-form-row">
+                    {selectedComic.type === 'novel' && (
+                    <label className="studio-rich-field">
+                      Nội dung chương
+                      <RichTextEditor value={chapterContentHtml} onChange={setChapterContentHtml} disabled={busy} />
+                    </label>
+                  )}
+                  <div className="studio-form-row">
                       {selectedChapter && (
                         <button
                           className="studio-danger"
