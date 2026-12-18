@@ -23,6 +23,7 @@ function createEnvironment() {
   database.exec(readFileSync(new URL("../cloudflare/migrations/0002_novel_content.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0003_chapter_comments.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0004_comment_replies.sql", import.meta.url), "utf8"));
+  database.exec(readFileSync(new URL("../cloudflare/migrations/0005_comment_pinning.sql", import.meta.url), "utf8"));
 
   const DB = {
     prepare(sql) {
@@ -534,4 +535,70 @@ test("homepage recent comments include published comic and chapter names and hid
   assert.equal(payload.comments[0].chapterTitle, "Chương mở đầu");
   assert.equal(payload.comments[0].content, "Một bình luận công khai");
   assert.notEqual(payload.comments[0].chapterId, draftChapter.id);
+});
+
+
+test("admins can pin one root comment per chapter and pinned comments appear first", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env } = fixture;
+  const token = await login(env);
+  const comic = await createComic(env, token, "published");
+  const chapterResponse = await request(env, `/api/comics/${comic.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương ghim bình luận" },
+  });
+  const chapter = await chapterResponse.json();
+  const path = `/api/comics/${comic.id}/chapters/${chapter.id}/comments`;
+
+  const firstResponse = await request(env, path, {
+    method: "POST", body: { displayName: "Độc giả A", content: "Bình luận đầu tiên" },
+  });
+  const first = await firstResponse.json();
+  const replyResponse = await request(env, path, {
+    method: "POST", body: { displayName: "Độc giả B", content: "Trả lời", parentId: first.id },
+  });
+  const reply = await replyResponse.json();
+  const secondResponse = await request(env, path, {
+    method: "POST", body: { displayName: "Độc giả C", content: "Bình luận thứ hai" },
+  });
+  const second = await secondResponse.json();
+
+  const unauthorized = await request(env, `/api/admin/comments/${first.id}/pin`, {
+    method: "PATCH", body: { isPinned: true },
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const pinnedFirst = await request(env, `/api/admin/comments/${first.id}/pin`, {
+    method: "PATCH", token, body: { isPinned: true },
+  });
+  assert.equal(pinnedFirst.status, 200);
+  assert.equal((await pinnedFirst.json()).isPinned, true);
+
+  const pinReply = await request(env, `/api/admin/comments/${reply.id}/pin`, {
+    method: "PATCH", token, body: { isPinned: true },
+  });
+  assert.equal(pinReply.status, 400);
+
+  const pinnedSecond = await request(env, `/api/admin/comments/${second.id}/pin`, {
+    method: "PATCH", token, body: { isPinned: true },
+  });
+  assert.equal(pinnedSecond.status, 200);
+
+  const chapterList = await (await request(env, path)).json();
+  assert.equal(chapterList.comments[0].id, second.id);
+  assert.equal(chapterList.comments[0].isPinned, true);
+  assert.equal(chapterList.comments.find((item) => item.id === first.id).isPinned, false);
+  assert.equal(chapterList.comments.find((item) => item.id === reply.id).isPinned, false);
+
+  const recent = await (await request(env, "/api/comments/recent")).json();
+  assert.equal(recent.comments[0].id, second.id);
+  assert.equal(recent.comments[0].isPinned, true);
+
+  const unpinned = await request(env, `/api/admin/comments/${second.id}/pin`, {
+    method: "PATCH", token, body: { isPinned: false },
+  });
+  assert.equal(unpinned.status, 200);
+  assert.equal((await unpinned.json()).isPinned, false);
+  const afterUnpin = await (await request(env, path)).json();
+  assert.ok(afterUnpin.comments.every((item) => item.isPinned === false));
 });
