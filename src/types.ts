@@ -1,3 +1,5 @@
+export type ComicType = 'comic' | 'novel';
+
 export interface ComicPage {
   id: string;
   chapterId: string;
@@ -12,6 +14,7 @@ export interface ComicChapter {
   comicId: string;
   title: string;
   description: string;
+  contentHtml: string;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -20,6 +23,7 @@ export interface ComicChapter {
 
 export interface Comic {
   id: string;
+  type: ComicType;
   title: string;
   description: string;
   status: 'published' | 'draft';
