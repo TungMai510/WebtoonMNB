@@ -192,7 +192,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
       await apiRequest(pathForChapter(selectedComic.id, selectedChapter.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: chapterTitle, description: chapterDescription }),
+        body: JSON.stringify({ title: chapterTitle, description: chapterDescription, contentHtml: chapterContentHtml }),
       });
       await loadComics(selectedComic.id);
       setSelectedChapterId(selectedChapter.id);
