@@ -438,7 +438,7 @@ function App() {
                 <strong>{chapter.title}</strong>
                 <span>{chapter.description || 'Bắt đầu đọc chương này'}</span>
               </span>
-              <span className="chapter-pages">{comic.type === 'novel' ? 'Truyện chữ' : `${chapter.pages.length} trang`}</span>
+              <span className="chapter-pages">{activeComic.type === 'novel' ? 'Truyện chữ' : `${chapter.pages.length} trang`}</span>
               <span className="chapter-open" aria-label={`Đọc ${chapter.title}`}>
                 <ArrowIcon direction="right" />
               </span>
