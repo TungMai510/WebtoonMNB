@@ -1750,3 +1750,20 @@ a {
   .chapter-comments { width: calc(100% - 28px); padding: 19px 15px; }
   .chapter-comment-form-footer { align-items: flex-start; flex-direction: column; }
 }
+
+
+.recent-comments-section { width: min(100% - 48px, 860px); margin: 0 auto 54px; }
+.recent-comments-heading { margin-bottom: 18px; }
+.recent-comments-heading .eyebrow { margin-bottom: 8px; }
+.recent-comments-heading h2 { margin: 0; color: #eee9e0; font-family: 'Cormorant Garamond', serif; font-size: 34px; font-weight: 600; }
+.recent-comments-list { display: grid; border-top: 1px solid var(--hairline); }
+.recent-comment-card { display: grid; gap: 9px; width: 100%; padding: 17px 4px; border: 0; border-bottom: 1px solid var(--hairline); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.recent-comment-card:hover .recent-comment-location { color: var(--gold-light); }
+.recent-comment-location { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--gold); font-size: 10px; transition: color .2s ease; }
+.recent-comment-location strong { color: inherit; font-weight: 600; }
+.recent-comment-location span { color: var(--muted); }
+.recent-comment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-size: 9px; }
+.recent-comment-meta strong { color: #ddd5ca; font-size: 10px; }
+.recent-comment-content { margin: 0; color: #c9c3ba; font-size: 11px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.recent-comments-empty { padding: 18px 0; color: var(--muted); font-size: 10px; }
+@media (max-width: 600px) { .recent-comments-section { width: calc(100% - 28px); margin-bottom: 38px; } .recent-comments-heading h2 { font-size: 29px; } }
