@@ -382,36 +382,35 @@ function App() {
       </section>
 
       <section className="chapters-section" id="chuong-truyen">
-        {availableComics.length > 1 && (
-          <div className="catalog-section">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">THƯ VIỆN CỦA BẠN</p>
-                <h2>Bộ truyện</h2>
-              </div>
-              <span className="chapter-total">{availableComics.length} bộ truyện</span>
+        <div className="catalog-section">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">THƯ VIỆN CỦA BẠN</p>
+              <h2>Bộ truyện</h2>
             </div>
-            <div className="catalog-grid">
-              {availableComics.map((comic) => (
-                <button
-                  className={`catalog-card${comic.id === activeComic.id ? ' is-selected' : ''}`}
-                  key={comic.id}
-                  onClick={() => {
-                    setSelectedComicId(comic.id);
-                    setSelectedChapterId(comic.chapters[0]?.id ?? '');
-                  }}
-                  type="button"
-                >
-                  <img alt="" loading="lazy" src={comic.coverUrl || cover} />
-                  <span>
-                    <strong>{comic.title}</strong>
-                    <small>{comic.chapters.length} chương</small>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <span className="chapter-total">{availableComics.length} bộ truyện</span>
           </div>
-        )}
+          <div className="catalog-grid">
+            {availableComics.map((comic) => (
+              <button
+                aria-pressed={comic.id === activeComic.id}
+                className={`catalog-card${comic.id === activeComic.id ? ' is-selected' : ''}`}
+                key={comic.id}
+                onClick={() => {
+                  setSelectedComicId(comic.id);
+                  setSelectedChapterId(comic.chapters[0]?.id ?? '');
+                }}
+                type="button"
+              >
+                <img alt="" loading="lazy" src={comic.coverUrl || cover} />
+                <span>
+                  <strong>{comic.title}</strong>
+                  <small>{comic.chapters.length} chương</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="section-heading">
           <div>
