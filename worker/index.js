@@ -304,10 +304,10 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/comments/recent" && request.method === "GET") {
     const { results } = await env.DB.prepare(
-      "SELECT comments.id, comments.display_name, comments.content, comments.created_at, comics.id AS comic_id, comics.title AS comic_title, chapters.id AS chapter_id, chapters.title AS chapter_title FROM chapter_comments AS comments JOIN chapters ON chapters.id = comments.chapter_id JOIN comics ON comics.id = chapters.comic_id WHERE comics.status = 'published' ORDER BY comments.created_at DESC LIMIT 20"
+      "SELECT comments.id, comments.parent_id, comments.display_name, comments.content, comments.created_at, comics.id AS comic_id, comics.title AS comic_title, chapters.id AS chapter_id, chapters.title AS chapter_title FROM chapter_comments AS comments JOIN chapters ON chapters.id = comments.chapter_id JOIN comics ON comics.id = chapters.comic_id WHERE comics.status = 'published' ORDER BY comments.created_at DESC LIMIT 20"
     ).all();
     return json({ comments: results.map((row) => ({
-      id: row.id, displayName: row.display_name, content: row.content,
+      id: row.id, parentId: row.parent_id || null, displayName: row.display_name, content: row.content,
       createdAt: row.created_at, comicId: row.comic_id, comicTitle: row.comic_title,
       chapterId: row.chapter_id, chapterTitle: row.chapter_title,
     })) });
@@ -323,11 +323,11 @@ async function handleApi(request, env, url) {
 
     if (request.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT id, display_name, content, created_at FROM chapter_comments WHERE chapter_id = ? ORDER BY created_at ASC LIMIT 100"
+        "SELECT id, parent_id, display_name, content, created_at FROM chapter_comments WHERE chapter_id = ? ORDER BY created_at ASC LIMIT 200"
       ).bind(chapterId).all();
       const session = await sessionFor(request, env);
       return json({
-        comments: results.map((row) => ({ id: row.id, displayName: row.display_name, content: row.content, createdAt: row.created_at })),
+        comments: results.map((row) => ({ id: row.id, parentId: row.parent_id || null, displayName: row.display_name, content: row.content, createdAt: row.created_at })),
         canModerate: Boolean(session),
       });
     }
@@ -342,12 +342,19 @@ async function handleApi(request, env, url) {
     ).bind(ipHash, now, now, now, now).first();
     if (rate.attempts > 5) throw new HttpError(429, "Bạn đã gửi quá nhiều bình luận. Hãy thử lại sau 10 phút.");
 
+    const parentId = body.parentId == null ? null : validText(body.parentId, "Bình luận gốc", { required: true, max: 64 });
+    if (parentId) {
+      const parent = await env.DB.prepare(
+        "SELECT id FROM chapter_comments WHERE id = ? AND chapter_id = ? AND parent_id IS NULL"
+      ).bind(parentId, chapterId).first();
+      if (!parent) throw new HttpError(400, "Không tìm thấy bình luận gốc để trả lời.");
+    }
     const commentId = id();
     const createdAt = nowIso();
     await env.DB.prepare(
-      "INSERT INTO chapter_comments (id, chapter_id, display_name, content, created_at) VALUES (?, ?, ?, ?, ?)"
-    ).bind(commentId, chapterId, displayName, content, createdAt).run();
-    return json({ id: commentId, displayName, content, createdAt }, 201);
+      "INSERT INTO chapter_comments (id, chapter_id, parent_id, display_name, content, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(commentId, chapterId, parentId, displayName, content, createdAt).run();
+    return json({ id: commentId, parentId, displayName, content, createdAt }, 201);
   }
 
   const adminCommentMatch = path.match(/^\/api\/admin\/comments\/([^/]+)$/);
