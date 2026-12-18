@@ -304,13 +304,13 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/comments/recent" && request.method === "GET") {
     const { results } = await env.DB.prepare(
-      "SELECT comments.id, comments.parent_id, comments.display_name, comments.content, comments.created_at, comics.id AS comic_id, comics.title AS comic_title, chapters.id AS chapter_id, chapters.title AS chapter_title FROM chapter_comments AS comments JOIN chapters ON chapters.id = comments.chapter_id JOIN comics ON comics.id = chapters.comic_id WHERE comics.status = 'published' ORDER BY comments.created_at DESC LIMIT 20"
+      "SELECT comments.id, comments.parent_id, comments.display_name, comments.content, comments.created_at, comments.is_pinned, comics.id AS comic_id, comics.title AS comic_title, chapters.id AS chapter_id, chapters.title AS chapter_title FROM chapter_comments AS comments JOIN chapters ON chapters.id = comments.chapter_id JOIN comics ON comics.id = chapters.comic_id WHERE comics.status = 'published' ORDER BY comments.is_pinned DESC, comments.created_at DESC LIMIT 20"
     ).all();
     const session = await sessionFor(request, env);
     return json({
       comments: results.map((row) => ({
         id: row.id, parentId: row.parent_id || null, displayName: row.display_name, content: row.content,
-        createdAt: row.created_at, comicId: row.comic_id, comicTitle: row.comic_title,
+        createdAt: row.created_at, isPinned: Boolean(row.is_pinned), comicId: row.comic_id, comicTitle: row.comic_title,
         chapterId: row.chapter_id, chapterTitle: row.chapter_title,
       })),
       canModerate: Boolean(session),
@@ -327,11 +327,11 @@ async function handleApi(request, env, url) {
 
     if (request.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT id, parent_id, display_name, content, created_at FROM chapter_comments WHERE chapter_id = ? ORDER BY created_at ASC LIMIT 200"
+        "SELECT id, parent_id, display_name, content, created_at, is_pinned FROM chapter_comments WHERE chapter_id = ? ORDER BY is_pinned DESC, created_at ASC LIMIT 200"
       ).bind(chapterId).all();
       const session = await sessionFor(request, env);
       return json({
-        comments: results.map((row) => ({ id: row.id, parentId: row.parent_id || null, displayName: row.display_name, content: row.content, createdAt: row.created_at })),
+        comments: results.map((row) => ({ id: row.id, parentId: row.parent_id || null, displayName: row.display_name, content: row.content, createdAt: row.created_at, isPinned: Boolean(row.is_pinned) })),
         canModerate: Boolean(session),
       });
     }
@@ -365,6 +365,24 @@ async function handleApi(request, env, url) {
       "INSERT INTO chapter_comments (id, chapter_id, parent_id, display_name, content, created_at) VALUES (?, ?, ?, ?, ?, ?)"
     ).bind(commentId, chapterId, parentId, displayName, content, createdAt).run();
     return json({ id: commentId, parentId, displayName, content, createdAt }, 201);
+  }
+
+  const adminPinMatch = path.match(/^\/api\/admin\/comments\/([^/]+)\/pin$/);
+  if (adminPinMatch && request.method === "PATCH") {
+    await requireAdmin(request, env);
+    const commentId = decodeURIComponent(adminPinMatch[1]);
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.isPinned !== "boolean") throw new HttpError(400, "Trạng thái ghim không hợp lệ.");
+    const existing = await env.DB.prepare(
+      "SELECT comments.id, comments.chapter_id, comments.parent_id FROM chapter_comments AS comments JOIN chapters ON chapters.id = comments.chapter_id JOIN comics ON comics.id = chapters.comic_id WHERE comments.id = ? AND comics.status = 'published'"
+    ).bind(commentId).first();
+    if (!existing) throw new HttpError(404, "Không tìm thấy bình luận.");
+    if (existing.parent_id) throw new HttpError(400, "Chỉ có thể ghim bình luận gốc.");
+    if (body.isPinned) {
+      await env.DB.prepare("UPDATE chapter_comments SET is_pinned = 0 WHERE chapter_id = ?").bind(existing.chapter_id).run();
+    }
+    await env.DB.prepare("UPDATE chapter_comments SET is_pinned = ? WHERE id = ?").bind(body.isPinned ? 1 : 0, commentId).run();
+    return json({ id: commentId, isPinned: body.isPinned });
   }
 
   const adminCommentMatch = path.match(/^\/api\/admin\/comments\/([^/]+)$/);
