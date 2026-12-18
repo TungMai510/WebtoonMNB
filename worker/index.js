@@ -342,8 +342,10 @@ async function handleApi(request, env, url) {
   const adminCommentMatch = path.match(/^\/api\/admin\/comments\/([^/]+)$/);
   if (adminCommentMatch && request.method === "DELETE") {
     await requireAdmin(request, env);
-    const result = await env.DB.prepare("DELETE FROM chapter_comments WHERE id = ?").bind(decodeURIComponent(adminCommentMatch[1])).run();
-    if (!result.meta?.changes) throw new HttpError(404, "Không tìm thấy bình luận.");
+    const commentId = decodeURIComponent(adminCommentMatch[1]);
+    const existing = await env.DB.prepare("SELECT id FROM chapter_comments WHERE id = ?").bind(commentId).first();
+    if (!existing) throw new HttpError(404, "Không tìm thấy bình luận.");
+    await env.DB.prepare("DELETE FROM chapter_comments WHERE id = ?").bind(commentId).run();
     return new Response(null, { status: 204 });
   }
 
