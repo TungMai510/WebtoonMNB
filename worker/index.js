@@ -37,14 +37,38 @@ function corsHeaders(origin, env) {
 function sanitizeRichHtml(value) {
   if (typeof value !== "string") throw new HttpError(400, "Nội dung chương phải là văn bản.");
   if (value.length > 200000) throw new HttpError(400, "Nội dung chương vượt quá 200.000 ký tự.");
+  const allowed = new Set(["p", "h2", "h3", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "br", "hr", "span", "font"]);
+  const safeColor = (raw) => {
+    const color = raw.trim();
+    return /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.% ,]+\)|[a-z]{1,20})$/i.test(color) ? color : "";
+  };
   return value
     .replace(/<(script|style|iframe|object|svg|math)[^>]*>[^]*?<\/\1\s*>/gi, "")
     .replace(/<!--[^]*?-->/g, "")
-    .replace(/<\/?([a-z0-9-]+)(?:\s[^>]*)?>/gi, (tag, name) => {
-      const allowed = new Set(["p", "h2", "h3", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "br", "hr"]);
+    .replace(/<\/?([a-z0-9-]+)([^>]*)>/gi, (tag, name, attributes) => {
       const lower = name.toLowerCase();
       if (!allowed.has(lower)) return "";
-      return tag.startsWith("</") ? `</${lower}>` : `<${lower}>`;
+      if (tag.startsWith("</")) return `</${lower}>`;
+      if (lower === "font") {
+        const colorMatch = attributes.match(/\bcolor\s*=\s*["']?([^\s"'<>]+)/i);
+        const color = colorMatch ? safeColor(colorMatch[1]) : "";
+        return color ? `<font color="${color}">` : "<font>";
+      }
+      if (lower === "span") {
+        const styleMatch = attributes.match(/\bstyle\s*=\s*["']([^"']*)["']/i);
+        if (!styleMatch) return "<span>";
+        const declarations = styleMatch[1].split(";").map((part) => {
+          const separator = part.indexOf(":");
+          if (separator < 0) return "";
+          const property = part.slice(0, separator).trim().toLowerCase();
+          const color = safeColor(part.slice(separator + 1));
+          return color && (property === "color" || property === "background-color")
+            ? property + ":" + color
+            : "";
+        }).filter(Boolean);
+        return declarations.length ? `<span style="${declarations.join(";")}">` : "<span>";
+      }
+      return `<${lower}>`;
     });
 }
 function validText(value, label, { required = false, max = 10000 } = {}) {
