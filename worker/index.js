@@ -362,8 +362,8 @@ async function handleApi(request, env, url) {
       const row = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM chapters WHERE comic_id=?").bind(comicId).first();
       const chapterIdNew = id();
       const now = nowIso();
-      await env.DB.prepare("INSERT INTO chapters (id,comic_id,title,description,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(chapterIdNew, comicId, title, description, row.max_order + 1, now, now).run();
+      await env.DB.prepare("INSERT INTO chapters (id,comic_id,title,description,content_html,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)")
+        .bind(chapterIdNew, comicId, title, description, contentHtml, row.max_order + 1, now, now).run();
       return json(publicChapter(await getChapter(env, comicId, chapterIdNew), []), 201);
     }
 
