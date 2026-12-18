@@ -34,6 +34,21 @@ function corsHeaders(origin, env) {
   };
 }
 
+function sanitizeRichHtml(value) {
+  if (typeof value !== "string") throw new HttpError(400, "Nội dung chương phải là văn bản.");
+  if (value.length > 200000) throw new HttpError(400, "Nội dung chương vượt quá 200.000 ký tự.");
+  return value
+    .replace(/<(script|style|iframe|object|svg|math)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "")
+    .replace(/<!--([\\s\\S]*?)-->/g, "")
+    .replace(/<\\/?([a-z0-9-]+)(?:\\s[^>]*)?>/gi, (tag, name) => {
+      const allowed = new Set(["p", "h2", "h3", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "br", "hr"]);
+      const lower = name.toLowerCase();
+      if (!allowed.has(lower)) return "";
+      return tag.startsWith("</") ? `</${lower}>` : `<${lower}>`;
+    })
+    .replace(/<[^>]*>/g, "");
+}
+
 function validText(value, label, { required = false, max = 10000 } = {}) {
   if (typeof value !== "string") throw new HttpError(400, label + " phải là văn bản.");
   const result = value.trim();
@@ -52,6 +67,7 @@ class HttpError extends Error {
 function publicComic(row, chapters = []) {
   return {
     id: row.id,
+    type: row.type || "comic",
     title: row.title,
     description: row.description,
     status: row.status,
@@ -69,6 +85,7 @@ function publicChapter(row, pages = []) {
     comicId: row.comic_id,
     title: row.title,
     description: row.description,
+    contentHtml: row.content_html || "",
     order: row.sort_order,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -254,10 +271,12 @@ async function handleApi(request, env, url) {
     const title = validText(body.title, "Tên truyện", { required: true, max: 160 });
     const description = validText(body.description ?? "", "Giới thiệu");
     const status = body.status ?? "draft";
+    const type = body.type ?? "comic";
+    if (!["comic", "novel"].includes(type)) throw new HttpError(400, "Loại truyện không hợp lệ.");
     if (!["draft", "published"].includes(status)) throw new HttpError(400, "Trạng thái truyện không hợp lệ.");
     await env.DB.prepare(
-      "INSERT INTO comics (id,title,description,status,created_at,updated_at) VALUES (?,?,?,?,?,?)"
-    ).bind(comicId, title, description, status, now, now).run();
+      "INSERT INTO comics (id,title,description,status,type,created_at,updated_at) VALUES (?,?,?,?,?,?,?)"
+    ).bind(comicId, title, description, status, type, now, now).run();
     return json(publicComic(await getComic(env, comicId)), 201);
   }
 
@@ -282,6 +301,8 @@ async function handleApi(request, env, url) {
       const title = validText(body.title, "Tên truyện", { required: true, max: 160 });
       const description = validText(body.description ?? "", "Giới thiệu");
       const status = body.status;
+      const type = body.type ?? comic.type ?? "comic";
+      if (!["comic", "novel"].includes(type)) throw new HttpError(400, "Loại truyện không hợp lệ.");
       if (!["draft", "published"].includes(status)) throw new HttpError(400, "Trạng thái truyện không hợp lệ.");
       await env.DB.prepare("UPDATE comics SET title=?, description=?, status=?, updated_at=? WHERE id=?")
         .bind(title, description, status, nowIso(), comicId).run();
@@ -339,6 +360,7 @@ async function handleApi(request, env, url) {
       const body = await request.json();
       const title = validText(body.title, "Tên chương", { required: true, max: 160 });
       const description = validText(body.description ?? "", "Mô tả chương");
+      const contentHtml = sanitizeRichHtml(body.contentHtml ?? "");
       const row = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM chapters WHERE comic_id=?").bind(comicId).first();
       const chapterIdNew = id();
       const now = nowIso();
@@ -362,8 +384,9 @@ async function handleApi(request, env, url) {
       const body = await request.json();
       const title = validText(body.title, "Tên chương", { required: true, max: 160 });
       const description = validText(body.description ?? "", "Mô tả chương");
-      await env.DB.prepare("UPDATE chapters SET title=?,description=?,updated_at=? WHERE id=?")
-        .bind(title, description, nowIso(), chapterId).run();
+      const contentHtml = sanitizeRichHtml(body.contentHtml ?? chapter.content_html ?? "");
+      await env.DB.prepare("UPDATE chapters SET title=?,description=?,content_html=?,updated_at=? WHERE id=?")
+        .bind(title, description, contentHtml, nowIso(), chapterId).run();
       return json(publicChapter(await getChapter(env, comicId, chapterId), await getPages(env, chapterId, origin)));
     }
 
