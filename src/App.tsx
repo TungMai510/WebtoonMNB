@@ -52,6 +52,7 @@ const fallbackComic: Comic = {
       order: 0,
       createdAt: '',
       updatedAt: '',
+      contentHtml: '',
       pages: localPages,
     },
   ],
@@ -203,8 +204,8 @@ function App() {
             <strong>{activeChapter?.title ?? 'Chưa có chương'}</strong>
           </div>
           <div className="reader-counter">
-            {readerPages.length > 0 ? currentPage + 1 : 0}
-            <span> / {readerPages.length} trang</span>
+            {activeComic.type === 'novel' ? 'Văn bản' : readerPages.length > 0 ? currentPage + 1 : 0}
+            <span>{activeComic.type === 'novel' ? ' · Truyện chữ' : ` / ${readerPages.length} trang`}</span>
           </div>
         </header>
 
@@ -216,49 +217,50 @@ function App() {
           />
         </div>
 
-        <section className="reader-pages" aria-label={`Các trang ${activeChapter?.title ?? ''}`}>
-          {readerPages.map((page, index) => (
-            <img
-              alt={`${activeComic.title} — ${activeChapter?.title}, trang ${index + 1}`}
-              className="reader-page"
-              data-page-index={index}
-              key={page.id}
-              loading={index < 2 ? 'eager' : 'lazy'}
-              ref={(element) => {
-                pageRefs.current[index] = element;
-              }}
-              src={page.url}
-            />
-          ))}
-          {readerPages.length === 0 && (
-            <p className="reader-empty">Chương này chưa có trang truyện.</p>
-          )}
-        </section>
+        {activeComic.type === 'novel' ? (
+          <article className="novel-reader" aria-label={activeChapter?.title ?? 'Nội dung chương'}>
+            {activeChapter?.description && <p className="novel-chapter-description">{activeChapter.description}</p>}
+            {activeChapter?.contentHtml ? (
+              <div className="novel-content" dangerouslySetInnerHTML={{ __html: activeChapter.contentHtml }} />
+            ) : (
+              <p className="reader-empty">Chương này chưa có nội dung. Hãy mở Studio để biên tập.</p>
+            )}
+          </article>
+        ) : (
+          <section className="reader-pages" aria-label={`Các trang ${activeChapter?.title ?? ''}`}>
+            {readerPages.map((page, index) => (
+              <img
+                alt={`${activeComic.title} — ${activeChapter?.title}, trang ${index + 1}`}
+                className="reader-page"
+                data-page-index={index}
+                key={page.id}
+                loading={index < 2 ? 'eager' : 'lazy'}
+                ref={(element) => { pageRefs.current[index] = element; }}
+                src={page.url}
+              />
+            ))}
+            {readerPages.length === 0 && <p className="reader-empty">Chương này chưa có trang truyện.</p>}
+          </section>
+        )}
 
-        <footer className="reader-footer">
-          <button
-            className="reader-page-button"
-            disabled={currentPage === 0}
-            onClick={() => goToPage(currentPage - 1)}
-            type="button"
-          >
-            <ArrowIcon direction="left" />
-            Trang trước
-          </button>
-          <span>
-            Trang {readerPages.length ? currentPage + 1 : 0} / {readerPages.length}
-          </span>
-          <button
-            className="reader-page-button"
-            disabled={currentPage >= readerPages.length - 1}
-            onClick={() => goToPage(currentPage + 1)}
-            type="button"
-          >
-            Trang sau
-            <ArrowIcon direction="right" />
-          </button>
-        </footer>
-        <p className="reader-hint">Dùng phím ← → để chuyển trang · Esc để quay lại</p>
+        {activeComic.type === 'novel' ? (
+          <footer className="reader-footer novel-reader-footer">
+            <button className="reader-page-button" disabled={!activeComic.chapters[activeComic.chapters.findIndex((chapter) => chapter.id === activeChapter?.id) - 1]} onClick={() => openReader(activeComic.chapters[activeComic.chapters.findIndex((chapter) => chapter.id === activeChapter?.id) - 1]?.id)} type="button">
+              <ArrowIcon direction="left" /> Chương trước
+            </button>
+            <span>{activeComic.chapters.findIndex((chapter) => chapter.id === activeChapter?.id) + 1} / {activeComic.chapters.length}</span>
+            <button className="reader-page-button" disabled={!activeComic.chapters[activeComic.chapters.findIndex((chapter) => chapter.id === activeChapter?.id) + 1]} onClick={() => openReader(activeComic.chapters[activeComic.chapters.findIndex((chapter) => chapter.id === activeChapter?.id) + 1]?.id)} type="button">
+              Chương sau <ArrowIcon direction="right" />
+            </button>
+          </footer>
+        ) : (
+          <footer className="reader-footer">
+            <button className="reader-page-button" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)} type="button"><ArrowIcon direction="left" /> Trang trước</button>
+            <span>Trang {readerPages.length ? currentPage + 1 : 0} / {readerPages.length}</span>
+            <button className="reader-page-button" disabled={currentPage >= readerPages.length - 1} onClick={() => goToPage(currentPage + 1)} type="button">Trang sau <ArrowIcon direction="right" /></button>
+          </footer>
+        )}
+        <p className="reader-hint">{activeComic.type === 'novel' ? 'Cuộn để đọc · Esc để quay lại' : 'Dùng phím ← → để chuyển trang · Esc để quay lại'}</p>
       </main>
     );
   }
@@ -377,7 +379,7 @@ function App() {
         <span className="hero-index" aria-hidden="true">
           {String(activeComic.chapters.length).padStart(2, '0')}
           <i />
-          {String(activeComic.chapters.reduce((sum, chapter) => sum + chapter.pages.length, 0)).padStart(2, '0')}
+          {String(activeComic.type === 'novel' ? activeComic.chapters.length : activeComic.chapters.reduce((sum, chapter) => sum + chapter.pages.length, 0)).padStart(2, '0')}
         </span>
       </section>
 
@@ -435,7 +437,7 @@ function App() {
                 <strong>{chapter.title}</strong>
                 <span>{chapter.description || 'Bắt đầu đọc chương này'}</span>
               </span>
-              <span className="chapter-pages">{chapter.pages.length} trang</span>
+              <span className="chapter-pages">{comic.type === 'novel' ? 'Truyện chữ' : `${chapter.pages.length} trang`}</span>
               <span className="chapter-open" aria-label={`Đọc ${chapter.title}`}>
                 <ArrowIcon direction="right" />
               </span>
