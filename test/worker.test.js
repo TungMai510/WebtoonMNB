@@ -22,6 +22,7 @@ function createEnvironment() {
   database.exec(readFileSync(new URL("../cloudflare/migrations/0001_initial.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0002_novel_content.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0003_chapter_comments.sql", import.meta.url), "utf8"));
+  database.exec(readFileSync(new URL("../cloudflare/migrations/0004_comment_replies.sql", import.meta.url), "utf8"));
 
   const DB = {
     prepare(sql) {
