@@ -345,3 +345,51 @@ test("uploads reject missing or invalid WebP derivatives without leaving origina
   assert.equal(invalidResponse.status, 415);
   assert.equal(objects.size, 0);
 });
+
+
+test("novel chapters save sanitized rich text and remain readable publicly", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, database } = fixture;
+  const token = await login(env);
+  const create = await request(env, "/api/comics", {
+    method: "POST",
+    token,
+    body: { title: "Tiểu thuyết thử nghiệm", description: "Giới thiệu", status: "published", type: "novel" },
+  });
+  assert.equal(create.status, 201);
+  const comic = await create.json();
+  assert.equal(comic.type, "novel");
+
+  const chapterResponse = await request(env, `/api/comics/${comic.id}/chapters`, {
+    method: "POST",
+    token,
+    body: {
+      title: "Chương 1",
+      description: "Mở đầu",
+      contentHtml: '<h2>Khởi đầu</h2><p><strong>Xin chào</strong> <em>thế giới</em>.</p><blockquote onclick="alert(1)">Một trích dẫn</blockquote><script>alert(2)</script><img src=x onerror=alert(3)>',
+    },
+  });
+  assert.equal(chapterResponse.status, 201);
+  const chapter = await chapterResponse.json();
+  assert.match(chapter.contentHtml, /<h2>Khởi đầu<\/h2>/);
+  assert.match(chapter.contentHtml, /<strong>Xin chào<\/strong>/);
+  assert.match(chapter.contentHtml, /<em>thế giới<\/em>/);
+  assert.match(chapter.contentHtml, /<blockquote> Một trích dẫn|<blockquote>Một trích dẫn/);
+  assert.doesNotMatch(chapter.contentHtml, /script|onclick|onerror|<img/i);
+
+  const publicComic = await request(env, "/api/comics");
+  const publicRecord = (await publicComic.json())[0];
+  assert.equal(publicRecord.type, "novel");
+  const publicChapter = await request(env, `/api/comics/${comic.id}/chapters/${chapter.id}`);
+  assert.equal((await publicChapter.json()).contentHtml, chapter.contentHtml);
+
+  const update = await request(env, `/api/comics/${comic.id}`, {
+    method: "PATCH",
+    token,
+    body: { title: comic.title, description: comic.description, status: "published", type: "comic" },
+  });
+  assert.equal(update.status, 200);
+  assert.equal((await update.json()).type, "comic");
+  assert.equal(database.prepare("SELECT type FROM comics WHERE id = ?").get(comic.id).type, "comic");
+});
