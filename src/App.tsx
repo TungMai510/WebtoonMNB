@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api';
 import Studio from './Studio';
+import ChapterComments from './ChapterComments';
 import type { Comic, ComicPage } from './types';
 
 const pageFiles = import.meta.glob('/Chương 1/MNB_c1_t*.png', {
@@ -242,6 +243,10 @@ function App() {
             ))}
             {readerPages.length === 0 && <p className="reader-empty">Chương này chưa có trang truyện.</p>}
           </section>
+        )}
+
+        {apiAvailable && activeChapter && activeComic.status === 'published' && (
+          <ChapterComments comicId={activeComic.id} chapterId={activeChapter.id} enabled />
         )}
 
         {activeComic.type === 'novel' ? (
