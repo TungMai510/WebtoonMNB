@@ -378,10 +378,10 @@ async function handleApi(request, env, url) {
     ).bind(commentId).first();
     if (!existing) throw new HttpError(404, "Không tìm thấy bình luận.");
     if (existing.parent_id) throw new HttpError(400, "Chỉ có thể ghim bình luận gốc.");
-    if (body.isPinned) {
-      await env.DB.prepare("UPDATE chapter_comments SET is_pinned = 0 WHERE chapter_id = ?").bind(existing.chapter_id).run();
-    }
-    await env.DB.prepare("UPDATE chapter_comments SET is_pinned = ? WHERE id = ?").bind(body.isPinned ? 1 : 0, commentId).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE chapter_comments SET is_pinned = 0 WHERE chapter_id = ?").bind(existing.chapter_id),
+      env.DB.prepare("UPDATE chapter_comments SET is_pinned = ? WHERE id = ?").bind(body.isPinned ? 1 : 0, commentId),
+    ]);
     return json({ id: commentId, isPinned: body.isPinned });
   }
 
