@@ -457,6 +457,7 @@ function App() {
 
         {apiAvailable && (
           <RecentComments
+            comics={availableComics.filter((comic) => comic.status === 'published')}
             onOpen={(comicId, chapterId) => {
               setSelectedComicId(comicId);
               setSelectedChapterId(chapterId);
