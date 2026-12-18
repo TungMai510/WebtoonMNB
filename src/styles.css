@@ -1715,3 +1715,38 @@ a {
     line-height: 1.9;
   }
 }
+
+
+.chapter-comments {
+  width: min(100% - 48px, 860px);
+  margin: 56px auto 30px;
+  padding: 28px;
+  border: 1px solid var(--hairline);
+  background: linear-gradient(135deg, #19191a, #141415);
+}
+.chapter-comments-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+.chapter-comments-heading .eyebrow { margin: 0 0 8px; }
+.chapter-comments-heading h2 { margin: 0; color: #eee9e0; font-family: 'Cormorant Garamond', serif; font-size: 30px; font-weight: 600; }
+.chapter-comments-heading h2 span { margin-left: 6px; color: var(--muted); font-family: 'Be Vietnam Pro', sans-serif; font-size: 11px; }
+.chapter-comment-form { display: grid; gap: 14px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline); }
+.chapter-comment-form label { display: grid; gap: 7px; color: #c4beb5; font-size: 10px; }
+.chapter-comment-form input, .chapter-comment-form textarea { width: 100%; padding: 11px 12px; border: 1px solid rgb(255 255 255 / 13%); border-radius: 0; outline: none; background: #101011; color: #eee9e0; font: inherit; font-size: 11px; }
+.chapter-comment-form textarea { resize: vertical; line-height: 1.7; }
+.chapter-comment-form input:focus, .chapter-comment-form textarea:focus { border-color: rgb(200 167 114 / 75%); }
+.chapter-comment-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.chapter-comment-form-footer > span, .chapter-comments-empty { color: var(--muted); font-size: 10px; }
+.chapter-comments-empty { padding: 22px 0 4px; text-align: center; }
+.chapter-comment-form .button { min-height: 38px; padding: 0 16px; font-size: 10px; }
+.chapter-comment-form .button:disabled { cursor: wait; opacity: .55; }
+.chapter-comment-list { display: grid; }
+.chapter-comment { padding: 18px 0; border-bottom: 1px solid var(--hairline); }
+.chapter-comment-meta { display: flex; align-items: center; gap: 12px; }
+.chapter-comment-meta strong { color: #e7dfd3; font-size: 11px; }
+.chapter-comment-meta time { color: #858078; font-size: 9px; }
+.chapter-comment-delete { margin-left: auto; padding: 4px 7px; border: 1px solid rgb(183 91 83 / 35%); background: transparent; color: #d88e84; font-size: 9px; }
+.chapter-comment > p { margin: 10px 0 0; color: #c9c3ba; font-size: 11px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chapter-comment-error { margin: 14px 0 0; color: #e3958b; font-size: 10px; }
+@media (max-width: 600px) {
+  .chapter-comments { width: calc(100% - 28px); padding: 19px 15px; }
+  .chapter-comment-form-footer { align-items: flex-start; flex-direction: column; }
+}
