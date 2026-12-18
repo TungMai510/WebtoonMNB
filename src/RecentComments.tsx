@@ -10,7 +10,7 @@ export default function RecentComments({ comics, onOpen }: { comics:Comic[]; onO
  const selectedComic=useMemo(()=>comics.find(c=>c.id===selectedComicId),[comics,selectedComicId]);
  const selectedChapter=selectedComic?.chapters.find(c=>c.id===selectedChapterId);
  useEffect(()=>{let active=true;apiRequest<{comments:RecentComment[]}>('/api/comments/recent').then(r=>{if(active)setComments(r.comments)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Không thể tải bình luận.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
- useEffect(()=>{const c=comics.find(x=>x.id===selectedComicId);if(!c?.chapters.some(x=>x.id===selectedChapterId))setSelectedChapterId(c?.chapters[0]?.id??'')},[comics,selectedComicId,selectedChapterId]);
+ useEffect(()=>{if(!selectedComicId&&comics.length){setSelectedComicId(comics[0].id);setSelectedChapterId(comics[0].chapters[0]?.id??'');return}const c=comics.find(x=>x.id===selectedComicId);if(!c?.chapters.some(x=>x.id===selectedChapterId))setSelectedChapterId(c?.chapters[0]?.id??'')},[comics,selectedComicId,selectedChapterId]);
  async function submitNew(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(!selectedComic||!selectedChapter)return;setSubmitting(true);setError('');try{
  const path=`/api/comics/${encodeURIComponent(selectedComic.id)}/chapters/${encodeURIComponent(selectedChapter.id)}/comments`;
  const created=await apiRequest<{id:string;parentId:null;displayName:string;content:string;createdAt:string}>(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName,content})});
