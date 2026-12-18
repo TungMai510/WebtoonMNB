@@ -364,7 +364,7 @@ async function handleApi(request, env, url) {
     await env.DB.prepare(
       "INSERT INTO chapter_comments (id, chapter_id, parent_id, display_name, content, created_at) VALUES (?, ?, ?, ?, ?, ?)"
     ).bind(commentId, chapterId, parentId, displayName, content, createdAt).run();
-    return json({ id: commentId, parentId, displayName, content, createdAt }, 201);
+    return json({ id: commentId, parentId, displayName, content, createdAt, isPinned: false }, 201);
   }
 
   const adminPinMatch = path.match(/^\/api\/admin\/comments\/([^/]+)\/pin$/);
