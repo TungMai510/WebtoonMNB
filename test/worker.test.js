@@ -442,10 +442,39 @@ test("readers can comment on published chapters and admins can moderate comments
   const adminListed = await request(env, path, { token });
   assert.equal((await adminListed.json()).canModerate, true);
 
+  const spoofedAuthor = await request(env, path, {
+    method: "POST", body: { displayName: "Tác giả Bánh", content: "Giả danh quản trị viên." },
+  });
+  assert.equal(spoofedAuthor.status, 400);
+
+  const authorPostResponse = await request(env, path, {
+    method: "POST", token, body: { content: "Tác giả tham gia thảo luận." },
+  });
+  assert.equal(authorPostResponse.status, 201);
+  const authorPost = await authorPostResponse.json();
+  assert.equal(authorPost.displayName, "Tác giả Bánh");
+
+  const authorReplyResponse = await request(env, path, {
+    method: "POST", token, body: { content: "Tác giả phản hồi độc giả.", parentId: comment.id },
+  });
+  assert.equal(authorReplyResponse.status, 201);
+  const authorReply = await authorReplyResponse.json();
+  assert.equal(authorReply.displayName, "Tác giả Bánh");
+  assert.equal(authorReply.parentId, comment.id);
+
+  const recentAdmin = await request(env, "/api/comments/recent", { token });
+  const recentAdminPayload = await recentAdmin.json();
+  assert.equal(recentAdminPayload.canModerate, true);
+  assert.ok(recentAdminPayload.comments.some((item) => item.id === authorPost.id));
+  const recentPublic = await request(env, "/api/comments/recent");
+  assert.equal((await recentPublic.json()).canModerate, false);
+
   const deleted = await request(env, `/api/admin/comments/${comment.id}`, { method: "DELETE", token });
   assert.equal(deleted.status, 204);
-  assert.equal((await (await request(env, path)).json()).comments.length, 0);
-  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM chapter_comments").get().count, 0);
+  const remaining = await (await request(env, path)).json();
+  assert.equal(remaining.comments.length, 2);
+  assert.ok(remaining.comments.every((item) => item.id !== comment.id && item.parentId !== comment.id));
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM chapter_comments").get().count, 2);
 });
 
 test("chapter comments are rate limited and unavailable on draft comics", async (t) => {
