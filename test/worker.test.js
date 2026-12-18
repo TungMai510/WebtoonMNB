@@ -6,6 +6,7 @@ import test from "node:test";
 import worker from "../worker/index.js";
 
 const ORIGIN = "https://tungmai510.github.io";
+const PREVIEW_ORIGIN = "https://webtoonmnb-preview.pages.dev";
 const API = "https://webtoonmnb-api.example.workers.dev";
 const PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -142,6 +143,10 @@ test("health endpoint and CORS allow only configured site origins", async (t) =>
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { status: "ok", mediaStorage: "r2", database: "d1" });
   assert.equal(health.headers.get("Access-Control-Allow-Origin"), ORIGIN);
+
+  const previewHealth = await request(fixture.env, "/api/health", { origin: PREVIEW_ORIGIN });
+  assert.equal(previewHealth.status, 200);
+  assert.equal(previewHealth.headers.get("Access-Control-Allow-Origin"), PREVIEW_ORIGIN);
 
   const rejected = await request(fixture.env, "/api/health", { origin: "https://attacker.example" });
   assert.equal(rejected.status, 403);
