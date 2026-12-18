@@ -465,3 +465,34 @@ test("chapter comments are rate limited and unavailable on draft comics", async 
   const hidden = await request(env, `/api/comics/${draft.id}/chapters/${draftChapter.id}/comments`);
   assert.equal(hidden.status, 404);
 });
+
+
+test("homepage recent comments include published comic and chapter names and hide drafts", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env } = fixture;
+  const token = await login(env);
+  const published = await createComic(env, token, "published");
+  const chapterResponse = await request(env, `/api/comics/${published.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương mở đầu" },
+  });
+  const chapter = await chapterResponse.json();
+  await request(env, `/api/comics/${published.id}/chapters/${chapter.id}/comments`, {
+    method: "POST", body: { displayName: "Bạn đọc", content: "Một bình luận công khai" },
+  });
+  const draft = await createComic(env, token, "draft");
+  const draftChapterResponse = await request(env, `/api/comics/${draft.id}/chapters`, {
+    method: "POST", token, body: { title: "Chương bản nháp" },
+  });
+  const draftChapter = await draftChapterResponse.json();
+  const recent = await request(env, "/api/comments/recent");
+  assert.equal(recent.status, 200);
+  const payload = await recent.json();
+  assert.equal(payload.comments.length, 1);
+  assert.equal(payload.comments[0].comicId, published.id);
+  assert.equal(payload.comments[0].comicTitle, published.title);
+  assert.equal(payload.comments[0].chapterId, chapter.id);
+  assert.equal(payload.comments[0].chapterTitle, "Chương mở đầu");
+  assert.equal(payload.comments[0].content, "Một bình luận công khai");
+  assert.notEqual(payload.comments[0].chapterId, draftChapter.id);
+});
