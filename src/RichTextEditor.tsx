@@ -70,7 +70,6 @@ export default function RichTextEditor({ value, onChange, disabled = false }: Pr
             aria-label="Chọn màu chữ"
             disabled={disabled}
             onChange={(event) => run('foreColor', event.target.value)}
-            onMouseDown={(event) => event.preventDefault()}
             type="color"
             defaultValue="#ffffff"
           />
@@ -81,7 +80,6 @@ export default function RichTextEditor({ value, onChange, disabled = false }: Pr
             aria-label="Chọn màu nền chữ"
             disabled={disabled}
             onChange={(event) => run('hiliteColor', event.target.value)}
-            onMouseDown={(event) => event.preventDefault()}
             type="color"
             defaultValue="#4b5563"
           />
