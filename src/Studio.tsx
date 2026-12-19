@@ -49,6 +49,7 @@ export default function Studio({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [draggedComicId, setDraggedComicId] = useState('');
 
   const selectedComic = useMemo(
     () => comics.find((comic) => comic.id === selectedComicId) ?? null,
@@ -320,6 +321,46 @@ export default function Studio({ onClose }: { onClose: () => void }) {
     }, 'Đã đổi thứ tự trang.');
   }
 
+  async function persistComicOrder(nextComics: Comic[]) {
+    if (busy) return;
+    const previous = comics;
+    setComics(nextComics);
+    await performAction(async () => {
+      try {
+        await apiRequest('/api/admin/comics/order', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ comicIds: nextComics.map((comic) => comic.id) }),
+        });
+        await loadComics(selectedComicId || undefined);
+      } catch (reason) {
+        setComics(previous);
+        throw reason;
+      }
+    }, 'Đã lưu thứ tự truyện trên trang chủ.');
+  }
+
+  function moveComic(comicId: string, direction: -1 | 1) {
+    const index = comics.findIndex((comic) => comic.id === comicId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= comics.length || busy) return;
+    const next = [...comics];
+    [next[index], next[target]] = [next[target], next[index]];
+    void persistComicOrder(next);
+  }
+
+  function dropComic(targetId: string) {
+    if (!draggedComicId || draggedComicId === targetId || busy) return;
+    const next = [...comics];
+    const from = next.findIndex((comic) => comic.id === draggedComicId);
+    const to = next.findIndex((comic) => comic.id === targetId);
+    if (from < 0 || to < 0) return;
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setDraggedComicId('');
+    void persistComicOrder(next);
+  }
+
   async function logout() {
     await performAction(async () => {
       await apiRequest('/api/auth/logout', { method: 'POST' });
@@ -404,21 +445,43 @@ export default function Studio({ onClose }: { onClose: () => void }) {
                 <span>{comics.length}</span>
               </div>
               <div className="studio-comic-list">
-                {comics.map((comic) => (
-                  <button
-                    className={`studio-comic-option${comic.id === selectedComicId ? ' is-selected' : ''}`}
+                {comics.map((comic, index) => (
+                  <div
+                    className={`studio-order-item${draggedComicId === comic.id ? ' is-dragging' : ''}`}
+                    draggable={!busy}
                     key={comic.id}
-                    onClick={() => {
-                      setSelectedComicId(comic.id);
-                      setSelectedChapterId(comic.chapters[0]?.id ?? '');
-                      setMessage('');
-                      setError('');
+                    onDragEnd={() => setDraggedComicId('')}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDragStart={(event) => {
+                      setDraggedComicId(comic.id);
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', comic.id);
                     }}
-                    type="button"
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      dropComic(comic.id);
+                    }}
                   >
-                    <span>{comic.title}</span>
-                    <small>{comic.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'}</small>
-                  </button>
+                    <span className="studio-drag-handle" aria-hidden="true">⠿</span>
+                    <button
+                      className={`studio-comic-option${comic.id === selectedComicId ? ' is-selected' : ''}`}
+                      disabled={busy}
+                      onClick={() => {
+                        setSelectedComicId(comic.id);
+                        setSelectedChapterId(comic.chapters[0]?.id ?? '');
+                        setMessage('');
+                        setError('');
+                      }}
+                      type="button"
+                    >
+                      <span>{comic.title}</span>
+                      <small>{comic.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'}</small>
+                    </button>
+                    <span className="studio-order-controls">
+                      <button aria-label={`Đưa ${comic.title} lên trên`} disabled={busy || index === 0} onClick={() => moveComic(comic.id, -1)} type="button">↑</button>
+                      <button aria-label={`Đưa ${comic.title} xuống dưới`} disabled={busy || index === comics.length - 1} onClick={() => moveComic(comic.id, 1)} type="button">↓</button>
+                    </span>
+                  </div>
                 ))}
                 <button
                   className={`studio-new-comic${!selectedComic ? ' is-selected' : ''}`}

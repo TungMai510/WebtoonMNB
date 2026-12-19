@@ -278,8 +278,8 @@ async function handleApi(request, env, url) {
   if (path === "/api/comics" && request.method === "GET") {
     const session = await sessionFor(request, env);
     const query = session
-      ? "SELECT * FROM comics ORDER BY created_at DESC"
-      : "SELECT * FROM comics WHERE status = 'published' ORDER BY created_at DESC";
+      ? "SELECT * FROM comics ORDER BY display_order ASC, created_at DESC, id ASC"
+      : "SELECT * FROM comics WHERE status = 'published' ORDER BY display_order ASC, created_at DESC, id ASC";
     const { results } = await env.DB.prepare(query).all();
     const comics = await Promise.all(results.map(async (row) => publicComic(row, await getChapters(env, row.id, origin))));
     return json(comics);
@@ -297,9 +297,32 @@ async function handleApi(request, env, url) {
     if (!["comic", "novel"].includes(type)) throw new HttpError(400, "Loại truyện không hợp lệ.");
     if (!["draft", "published"].includes(status)) throw new HttpError(400, "Trạng thái truyện không hợp lệ.");
     await env.DB.prepare(
-      "INSERT INTO comics (id,title,description,status,type,created_at,updated_at) VALUES (?,?,?,?,?,?,?)"
+      "INSERT INTO comics (id,title,description,status,type,created_at,updated_at,display_order) VALUES (?,?,?,?,?,?,?,COALESCE((SELECT MAX(display_order) + 1 FROM comics), 0))"
     ).bind(comicId, title, description, status, type, now, now).run();
     return json(publicComic(await getComic(env, comicId)), 201);
+  }
+
+  if (path === "/api/admin/comics/order" && request.method === "PATCH") {
+    await requireAdmin(request, env);
+    const body = await request.json().catch(() => ({}));
+    const comicIds = body.comicIds;
+    if (!Array.isArray(comicIds) || comicIds.length > 200 || comicIds.some((value) => typeof value !== "string" || !value.trim())) {
+      throw new HttpError(400, "Danh sách thứ tự truyện không hợp lệ.");
+    }
+    if (new Set(comicIds).size !== comicIds.length) {
+      throw new HttpError(400, "Danh sách thứ tự có truyện bị lặp.");
+    }
+    const { results: existing } = await env.DB.prepare("SELECT id FROM comics").all();
+    const existingIds = existing.map((row) => row.id);
+    if (existingIds.length !== comicIds.length || existingIds.some((comicId) => !comicIds.includes(comicId))) {
+      throw new HttpError(400, "Danh sách phải bao gồm đầy đủ các bộ truyện hiện có.");
+    }
+    if (comicIds.length) {
+      await env.DB.batch(comicIds.map((comicId, index) =>
+        env.DB.prepare("UPDATE comics SET display_order = ? WHERE id = ?").bind(index, comicId)
+      ));
+    }
+    return json({ comicIds });
   }
 
   if (path === "/api/comments/recent" && request.method === "GET") {

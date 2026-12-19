@@ -24,6 +24,7 @@ function createEnvironment() {
   database.exec(readFileSync(new URL("../cloudflare/migrations/0003_chapter_comments.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0004_comment_replies.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../cloudflare/migrations/0005_comment_pinning.sql", import.meta.url), "utf8"));
+  database.exec(readFileSync(new URL("../cloudflare/migrations/0006_comic_display_order.sql", import.meta.url), "utf8"));
 
   const DB = {
     prepare(sql) {
@@ -537,6 +538,52 @@ test("homepage recent comments include published comic and chapter names and hid
   assert.notEqual(payload.comments[0].chapterId, draftChapter.id);
 });
 
+
+
+test("admins can reorder homepage comics persistently while public catalog hides drafts", async (t) => {
+  const fixture = createEnvironment();
+  t.after(() => fixture.close());
+  const { env, database } = fixture;
+  const token = await login(env);
+  const first = await createComic(env, token, "published");
+  const draft = await createComic(env, token, "draft");
+  const third = await createComic(env, token, "published");
+
+  const unauthorized = await request(env, "/api/admin/comics/order", {
+    method: "PATCH", body: { comicIds: [third.id, draft.id, first.id] },
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const duplicate = await request(env, "/api/admin/comics/order", {
+    method: "PATCH", token, body: { comicIds: [third.id, draft.id, first.id, first.id] },
+  });
+  assert.equal(duplicate.status, 400);
+
+  const incomplete = await request(env, "/api/admin/comics/order", {
+    method: "PATCH", token, body: { comicIds: [third.id, first.id] },
+  });
+  assert.equal(incomplete.status, 400);
+
+  const reordered = await request(env, "/api/admin/comics/order", {
+    method: "PATCH", token, body: { comicIds: [third.id, draft.id, first.id] },
+  });
+  assert.equal(reordered.status, 200);
+  assert.deepEqual((await reordered.json()).comicIds, [third.id, draft.id, first.id]);
+
+  const publicCatalog = await (await request(env, "/api/comics")).json();
+  assert.deepEqual(publicCatalog.map((comic) => comic.id), [third.id, first.id]);
+
+  const adminCatalog = await (await request(env, "/api/comics", { token })).json();
+  assert.deepEqual(adminCatalog.map((comic) => comic.id), [third.id, draft.id, first.id]);
+  assert.deepEqual(
+    database.prepare("SELECT id FROM comics ORDER BY display_order ASC").all().map((row) => row.id),
+    [third.id, draft.id, first.id],
+  );
+
+  const appended = await createComic(env, token, "published");
+  const afterCreate = await (await request(env, "/api/comics", { token })).json();
+  assert.deepEqual(afterCreate.map((comic) => comic.id), [third.id, draft.id, first.id, appended.id]);
+});
 
 test("admins can pin one root comment per chapter and pinned comments appear first", async (t) => {
   const fixture = createEnvironment();

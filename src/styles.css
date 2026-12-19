@@ -1776,3 +1776,55 @@ a {
 .comment-pinned-label{display:inline-flex;align-items:center;padding:3px 7px;border:1px solid rgb(200 167 114 / 35%);color:var(--gold-light);font-size:8px;letter-spacing:.04em}
 .chapter-comment-meta .comment-pinned-label{margin-left:0}
 .recent-comments-section{margin-top:30px}
+
+
+/* Homepage comic ordering controls in Studio */
+.studio-order-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease;
+}
+.studio-order-item.is-dragging {
+  opacity: 0.45;
+  border-color: rgb(200 167 114 / 45%);
+}
+.studio-drag-handle {
+  flex: 0 0 13px;
+  color: var(--muted);
+  cursor: grab;
+  font-size: 14px;
+  text-align: center;
+  touch-action: none;
+}
+.studio-comic-option {
+  flex: 1;
+  min-width: 0;
+}
+.studio-order-controls {
+  display: grid;
+  flex: 0 0 22px;
+  gap: 2px;
+}
+.studio-order-controls button {
+  display: grid;
+  width: 22px;
+  height: 18px;
+  place-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
+.studio-order-controls button:hover:not(:disabled) {
+  border-color: rgb(200 167 114 / 55%);
+  color: #dfc18e;
+}
+.studio-order-controls button:disabled {
+  opacity: 0.25;
+}
